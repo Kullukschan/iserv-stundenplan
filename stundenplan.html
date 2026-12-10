@@ -76,6 +76,13 @@
   .del { border: none; background: none; color: var(--quiet); cursor: pointer; padding: 0 4px; }
   .del:hover { color: var(--bad); }
   .stat { font-size: 12px; color: var(--quiet); }
+  .admin-only { }
+  body.user-mode .admin-only { display: none !important; }
+  .role { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+  .role .badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+  .badge.admin { background: #ffe9c2; color: #7a4b00; }
+  .badge.user { background: #e6edf7; color: #2c4a74; }
+  .banner { background: #fff6e0; border: 1px solid #f0d49a; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 13px; }
   @media print {
     header, .no-print, .layout > .panel:first-child { display: none !important; }
     .layout { display: block; } body { background: #fff; }
@@ -88,11 +95,12 @@
   <h1>Stundenplaner</h1>
   <div class="tabs">
     <button data-tab="plan" class="active">Planen</button>
-    <button data-tab="data">Stammdaten</button>
-    <button data-tab="raster">Zeitraster</button>
-    <button data-tab="import">Import</button>
+    <button data-tab="data" class="admin-only">Stammdaten</button>
+    <button data-tab="raster" class="admin-only">Zeitraster</button>
+    <button data-tab="import" class="admin-only">Import</button>
   </div>
   <span class="spacer"></span>
+  <span class="role" id="roleBox"></span>
   <span id="saveState" class="stat"></span>
   <button id="btnOpen" title="Datendatei (.json) öffnen">Datei öffnen</button>
   <button id="btnSave" class="primary" title="Aktuellen Stand als Datei speichern">Speichern</button>
@@ -101,20 +109,24 @@
 </header>
 
 <main>
+  <div id="banner" class="banner" hidden></div>
   <!-- PLANEN -->
   <section id="tab-plan">
     <div class="layout">
       <div class="panel no-print">
+        <div class="admin-only">
         <h2>Offene Stunden</h2>
         <div class="hint">Kurskarte auf eine grüne Stunde ziehen. Zurück hierher ziehen entfernt die Stunde.</div>
         <div id="pool" class="pool list" style="margin-top:8px"></div>
         <h2 style="margin-top:16px">Räume</h2>
         <div class="hint">Raumkarte auf eine Stunde ziehen, um den Raum zu ändern.</div>
         <div id="roomPool" class="list" style="margin-top:8px"></div>
-        <h2 style="margin-top:16px" id="evHead">Eigener Eintrag</h2>
-        <div class="hint">Zum Beispiel Konferenz, Aufsicht oder AG mit freier Uhrzeit. Blockiert die eingetragenen Personen, Klassen und den Raum.</div>
+        </div>
+        <h2 style="margin-top:16px" id="evHead">Sonstige Veranstaltung</h2>
+        <div class="hint">Zum Beispiel Konferenz, Ausflug oder Workshop mit freier Uhrzeit. Blockiert die eingetragenen Personen, Klassen und den Raum.</div>
         <div class="evform">
-          <label>Titel <input type="text" id="evTitle" placeholder="Klassenkonferenz 7a"></label>
+          <label>Kategorie <select id="evCat"></select></label>
+          <label>Titel (optional) <input type="text" id="evTitle" placeholder="z. B. 7a oder Thema"></label>
           <label>Tag <select id="evDay"></select></label>
           <div class="two"><label>von <input type="time" id="evFrom" value="14:35"></label><label>bis <input type="time" id="evTo" value="15:05"></label></div>
           <label>Lehrkräfte (Kürzel) <input type="text" id="evTeachers" placeholder="MÜL SCH"></label>
@@ -169,18 +181,19 @@
   <section id="tab-import" hidden>
     <div class="panel">
       <h2>CSV-Import</h2>
-      <p class="hint">Daten aus einem IServ-Export, aus Untis oder aus Excel einfügen (Trennzeichen Semikolon oder Komma, erste Zeile = Spaltennamen). Vorhandene Einträge mit gleichem Namen bzw. Kürzel werden aktualisiert, nichts wird gelöscht.</p>
+      <p class="hint">CSV- oder Excel-Datei (.xlsx, erstes Tabellenblatt) wählen oder Daten einfügen (Trennzeichen Semikolon oder Komma, erste Zeile = Spaltennamen). Vorhandene Einträge mit gleichem Namen bzw. Kürzel werden aktualisiert, nichts wird gelöscht.</p>
       <div class="row">
         <label>Art
           <select id="impKind">
             <option value="teachers">Lehrkräfte – Spalten: Kürzel; Name</option>
+            <option value="subjects">Fächer – Spalten: Kürzel; Name</option>
             <option value="classes">Klassen – Spalten: Name; Abteilung</option>
             <option value="students">Schüler – Spalten: Name; Klasse</option>
             <option value="rooms">Räume – Spalten: Name; Plätze</option>
             <option value="courses">Kurse – Spalten: Fach; Lehrkraft; Klassen; Stunden</option>
           </select>
         </label>
-        <input type="file" id="impFile" accept=".csv,.txt">
+        <input type="file" id="impFile" accept=".csv,.txt,.xlsx">
       </div>
       <textarea id="impText" placeholder="Kürzel;Name&#10;MÜL;Frau Müller&#10;SCH;Herr Schmidt"></textarea>
       <div class="row"><button class="primary" id="btnImport">Importieren</button><span id="impMsg" class="msg"></span></div>
@@ -211,6 +224,14 @@ const mkSlots = rows => rows.map(([label, from, to, type]) => ({ id: uid("z"), t
 const mkDays = (...perDay) => DAYS.map((_, i) => mkSlots(perDay[Math.min(i, perDay.length - 1)]));
 
 // ---------- Beispieldaten ----------
+// Vorgegebene Kategorien für sonstige Veranstaltungen (in den Stammdaten änderbar)
+function defaultCategories() {
+  return ["Klassenkonferenz", "Zeugniskonferenz", "Fachkonferenz", "Stufenkonferenz", "Gesamtkonferenz", "Teilkonferenz",
+    "Schulkonferenz", "Dienstbesprechung", "Teamsitzung", "Elternabend", "Elternsprechtag", "Informationsabend",
+    "Ausflug", "Wandertag", "Exkursion", "Klassenfahrt", "Workshop", "Projekttag", "Fortbildung", "AG",
+    "Förderunterricht", "Prüfung", "Klausur / Nachschreibtermin", "Aufsicht", "Schulfest", "Sportfest",
+    "Tag der offenen Tür", "Sonstiges"].map(name => ({ id: uid("g"), name }));
+}
 function sampleData() {
   const gsMo = [["1","08:00","08:45"],["2","08:55","09:40"],["Pause","09:40","10:00","break"],["3","10:00","10:45"],["4","10:50","11:35"],["Pause","11:35","11:50","break"],["5","11:50","12:35"],["6","12:40","13:25"]];
   const gsDiFr = [["1","08:00","08:45"],["2","08:50","09:35"],["Pause","09:35","09:55","break"],["3","09:55","10:40"],["4","10:45","11:30"],["Pause","11:30","11:45","break"],["5","11:45","12:30"],["6","12:35","13:20"]];
@@ -234,12 +255,17 @@ function sampleData() {
   }));
   return { version: 2, departments, teachers: t, classes: c, rooms: r,
     students: [{ id: uid("s"), name: "Beispiel Schülerin", classId: c[0].id }], courses, lessons: [],
-    events: [{ id: uid("e"), title: "Klassenkonferenz 7a", day: 2, from: "14:35", to: "15:05", teacherIds: [by(t, "short", "YIL"), by(t, "short", "KRA")], classIds: [], roomId: by(r, "name", "101") }] };
+    subjects: [["M","Mathe"],["D","Deutsch"],["E","Englisch"],["SP","Sport"],["BIO","Biologie"],["SU","Sachunterricht"],["MU","Musik"]].map(([short, name]) => ({ id: uid("f"), short, name })),
+    categories: defaultCategories(),
+    events: [{ id: uid("e"), categoryId: "", title: "7a", day: 2, from: "14:35", to: "15:05", teacherIds: [by(t, "short", "YIL"), by(t, "short", "KRA")], classIds: [], roomId: by(r, "name", "101") }] };
 }
 
 // Ältere Dateien (ein Zeitraster für alle) in das neue Format übernehmen.
 function migrate(d) {
   d.events = d.events || [];
+  d.categories = d.categories || defaultCategories();
+  d.subjects = d.subjects || [...new Set((d.courses || []).map(c => c.subject))].map(name => ({ id: uid("f"), short: name.slice(0, 3).toUpperCase(), name }));
+  for (const ev of d.events) if (!("categoryId" in ev)) ev.categoryId = "";
   if (d.departments) return d;
   const dep = { id: uid("a"), name: "Standard", days: DAYS.map(() => (d.periods || []).map(p => ({ id: uid("z"), type: "lesson", label: p.label, from: p.from, to: p.to }))) };
   d.departments = [dep];
@@ -254,7 +280,7 @@ function migrate(d) {
 
 let data;
 try { data = migrate(JSON.parse(localStorage.getItem(STORE_KEY))) ; } catch { data = null; }
-if (!data || !data.courses) data = sampleData();
+if (!data || !data.courses) { data = sampleData(); data.events[0].categoryId = data.categories[0].id; }
 let dirty = false;
 const undoStack = [];
 
@@ -291,7 +317,7 @@ function busyOn(day, ignoreLessonId, ignoreEventId) {
   }
   for (const ev of data.events) {
     if (ev.day !== day || ev.id === ignoreEventId) continue;
-    out.push({ f: toMin(ev.from), t: toMin(ev.to), when: `${ev.from}–${ev.to}`, teacherIds: ev.teacherIds, classIds: ev.classIds, roomId: ev.roomId, label: ev.title });
+    out.push({ f: toMin(ev.from), t: toMin(ev.to), when: `${ev.from}–${ev.to}`, teacherIds: ev.teacherIds, classIds: ev.classIds, roomId: ev.roomId, label: eventLabel(ev) });
   }
   return out;
 }
@@ -307,6 +333,8 @@ function clashes(teacherIds, classIds, roomId, day, from, to, ignoreLessonId, ig
   return out;
 }
 const conflicts = (c, day, from, to, roomId, ignoreLessonId) => clashes(c.teacherId ? [c.teacherId] : [], c.classIds, roomId, day, from, to, ignoreLessonId);
+const category = id => byId(data.categories, id);
+const eventLabel = ev => [category(ev.categoryId)?.name, ev.title].filter(Boolean).join(": ") || "Veranstaltung";
 const eventWarnings = ev => clashes(ev.teacherIds, ev.classIds, ev.roomId, ev.day, toMin(ev.from), toMin(ev.to), null, ev.id);
 function lessonWarnings(l) {
   const c = course(l.courseId), s = slotOf(l);
@@ -354,8 +382,8 @@ function eventCardHtml(ev, style) {
   const warn = eventWarnings(ev);
   const who = [...ev.teacherIds.map(id => teacher(id)?.short), ...ev.classIds.map(id => klass(id)?.name)].filter(Boolean).join(", ");
   const meta = [who, ev.roomId ? room(ev.roomId)?.name : "", `${ev.from}–${ev.to}`].filter(Boolean).join(" · ");
-  return `<div class="card lessoncard eventcard ${warn.length ? "has-warn" : ""}" data-event="${ev.id}" style="${style}" title="${esc([ev.title, meta, ...warn, "Klicken zum Bearbeiten"].join("\n"))}">
-    <b>${warn.length ? "⚠ " : ""}${esc(ev.title)}</b><div class="meta">${esc(meta)}</div></div>`;
+  return `<div class="card lessoncard eventcard ${warn.length ? "has-warn" : ""}" data-event="${ev.id}" style="${style}" title="${esc([eventLabel(ev), meta, ...warn, "Klicken zum Bearbeiten"].join("\n"))}">
+    <b>${warn.length ? "⚠ " : ""}${esc(eventLabel(ev))}</b><div class="meta">${esc(meta)}</div></div>`;
 }
 function backgroundDept() {
   if (viewMode.value === "class") return dept(klass(viewEntity.value)?.departmentId) || data.departments[0];
@@ -439,28 +467,34 @@ function render() {
   $("#progress").textContent = `${data.lessons.length} von ${total} Stunden verplant` + (orphans ? ` · ${orphans} ohne gültige Zeit` : "");
 }
 
-// ---------- Eigene Einträge ----------
+// ---------- Sonstige Veranstaltungen ----------
 let editingEvent = null;
+const myEvents = new Set(); // in dieser Sitzung angelegt: dürfen auch ohne Admin geändert werden
+const canEdit = ev => isAdmin || (ev && myEvents.has(ev.id));
 function fillEventForm(ev) {
   editingEvent = ev ? ev.id : null;
   $("#evDay").innerHTML = DAY_NAMES.map((n, i) => `<option value="${i}">${n}</option>`).join("");
   $("#evRoom").innerHTML = `<option value="">– kein Raum –</option>` + data.rooms.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("");
+  const keepCat = $("#evCat").value;
+  $("#evCat").innerHTML = `<option value="">– bitte wählen –</option>` + data.categories.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join("");
+  $("#evCat").value = ev ? ev.categoryId : (byId(data.categories, keepCat) ? keepCat : "");
   if (ev) {
     $("#evTitle").value = ev.title; $("#evDay").value = ev.day; $("#evFrom").value = ev.from; $("#evTo").value = ev.to;
     $("#evTeachers").value = ev.teacherIds.map(id => teacher(id)?.short).filter(Boolean).join(" ");
     $("#evClasses").value = ev.classIds.map(id => klass(id)?.name).filter(Boolean).join(" ");
     $("#evRoom").value = ev.roomId || "";
   }
-  $("#evHead").textContent = ev ? "Eintrag bearbeiten" : "Eigener Eintrag";
+  $("#evHead").textContent = ev ? "Veranstaltung bearbeiten" : "Sonstige Veranstaltung";
   $("#evSave").textContent = ev ? "Ändern" : "Eintragen";
   $("#evNew").hidden = $("#evDel").hidden = !ev;
   $("#evDel").textContent = "Löschen"; delete $("#evDel").dataset.armed;
 }
-function clearEventForm() { ["#evTitle", "#evTeachers", "#evClasses"].forEach(id => $(id).value = ""); $("#evRoom").value = ""; fillEventForm(null); }
+function clearEventForm() { ["#evTitle", "#evTeachers", "#evClasses"].forEach(id => $(id).value = ""); $("#evRoom").value = ""; $("#evCat").value = ""; fillEventForm(null); }
 function evMsg(t, k) { const m = $("#evMsg"); m.textContent = t; m.className = "msg " + k; }
 $("#evSave").onclick = () => {
-  const title = $("#evTitle").value.trim(), from = $("#evFrom").value, to = $("#evTo").value;
-  if (!title) return evMsg("Bitte einen Titel eingeben.", "bad");
+  const title = $("#evTitle").value.trim(), from = $("#evFrom").value, to = $("#evTo").value, categoryId = $("#evCat").value;
+  if (!categoryId) return evMsg("Bitte eine Kategorie wählen.", "bad");
+  if (editingEvent && !canEdit(byId(data.events, editingEvent))) return evMsg("Nur Admins können diese Veranstaltung ändern.", "bad");
   if (!(toMin(to) > toMin(from))) return evMsg("Die Endzeit muss nach der Startzeit liegen.", "bad");
   const words = v => v.split(/[\s,/;]+/).filter(Boolean);
   const unknown = [];
@@ -469,22 +503,24 @@ $("#evSave").onclick = () => {
   if (unknown.length) return evMsg(`Unbekannt: ${unknown.join(", ")}`, "bad");
   snapshot();
   let ev = editingEvent && byId(data.events, editingEvent);
-  if (!ev) { ev = { id: uid("e") }; data.events.push(ev); }
-  Object.assign(ev, { title, day: +$("#evDay").value, from, to, teacherIds, classIds, roomId: $("#evRoom").value });
+  if (!ev) { ev = { id: uid("e") }; data.events.push(ev); myEvents.add(ev.id); }
+  Object.assign(ev, { categoryId, title, day: +$("#evDay").value, from, to, teacherIds, classIds, roomId: $("#evRoom").value });
   persist(); render();
   const w = eventWarnings(ev);
-  evMsg(w.length ? "Gespeichert, aber: " + w.join("; ") : `${title} eingetragen.`, w.length ? "bad" : "ok");
+  evMsg(w.length ? "Gespeichert, aber: " + w.join("; ") : `${eventLabel(ev)} eingetragen.`, w.length ? "bad" : "ok");
   clearEventForm();
 };
 $("#evNew").onclick = () => { clearEventForm(); evMsg("", ""); };
 $("#evDel").onclick = e => {
-  if (!editingEvent || !confirmDelete(e.target)) return;
+  if (!editingEvent || !canEdit(byId(data.events, editingEvent)) || !confirmDelete(e.target)) return;
   snapshot(); data.events = data.events.filter(x => x.id !== editingEvent);
   persist(); clearEventForm(); render(); evMsg("Eintrag gelöscht.", "ok");
 };
 $("#cal").addEventListener("click", e => {
   const card = e.target.closest(".eventcard"); if (!card) return;
-  fillEventForm(byId(data.events, card.dataset.event)); evMsg("", "");
+  const ev = byId(data.events, card.dataset.event);
+  if (!canEdit(ev)) return evMsg(`${eventLabel(ev)}: Nur Admins können Veranstaltungen anderer ändern.`, "bad");
+  fillEventForm(ev); evMsg("", "");
   $("#evTitle").focus();
 });
 
@@ -517,6 +553,7 @@ function say(text, kind = "") { const m = $("#msg"); m.textContent = text; m.cla
 
 document.addEventListener("dragstart", e => {
   const el = e.target.closest?.(".card"); if (!el) return;
+  if (!isAdmin) { e.preventDefault(); say("Stunden planen können nur Admins. Sonstige Veranstaltungen links eintragen.", "bad"); return; }
   if (el.dataset.room) drag = { type: "room", roomId: el.dataset.room };
   else drag = { type: el.dataset.lesson ? "lesson" : "course", courseId: el.dataset.course, lessonId: el.dataset.lesson };
   e.dataTransfer.effectAllowed = "move";
@@ -591,7 +628,7 @@ function renderData() {
 
   $("#dataGrid").innerHTML =
     section("Kurse", "courses", ["Fach", "Lehrkraft", "Klassen", "Std.", "Wunschraum"], data.courses.map(c => `<tr>
-      <td>${inp("courses", c.id, "subject", c.subject)}</td>
+      <td>${sel("courses", c.id, "subject", (data.subjects.some(f => f.name === c.subject) ? "" : `<option selected>${esc(c.subject)}</option>`) + data.subjects.map(f => `<option ${f.name === c.subject ? "selected" : ""}>${esc(f.name)}</option>`).join(""))}</td>
       <td>${sel("courses", c.id, "teacherId", opts(data.teachers, t => t.short, c.teacherId))}</td>
       <td>${inp("courses", c.id, "classNames", c.classIds.map(id => klass(id)?.name).join(" "))}</td>
       <td style="width:56px">${inp("courses", c.id, "hours", c.hours, "number")}</td>
@@ -604,7 +641,11 @@ function renderData() {
       <td class="stat">${data.classes.filter(c => c.departmentId === d.id).length}</td>${del("departments", d.id)}</tr>`).join(""), "Abteilung",
       `<p class="hint">Zeiten und Pausen jeder Abteilung im Reiter „Zeitraster“ bearbeiten.</p>`) +
     section("Lehrkräfte", "teachers", ["Kürzel", "Name"], data.teachers.map(t => `<tr><td style="width:80px">${inp("teachers", t.id, "short", t.short)}</td><td>${inp("teachers", t.id, "name", t.name)}</td>${del("teachers", t.id)}</tr>`).join(""), "Lehrkraft") +
+    section("Fächer", "subjects", ["Kürzel", "Name"], data.subjects.map(f => `<tr><td style="width:80px">${inp("subjects", f.id, "short", f.short)}</td><td>${inp("subjects", f.id, "name", f.name)}</td>${del("subjects", f.id)}</tr>`).join(""), "Fach") +
+    section("Kategorien für Veranstaltungen", "categories", ["Name"], data.categories.map(g => `<tr><td>${inp("categories", g.id, "name", g.name)}</td>${del("categories", g.id)}</tr>`).join(""), "Kategorie") +
     section("Räume", "rooms", ["Name", "Plätze"], data.rooms.map(r => `<tr><td>${inp("rooms", r.id, "name", r.name)}</td><td style="width:80px">${inp("rooms", r.id, "seats", r.seats, "number")}</td>${del("rooms", r.id)}</tr>`).join(""), "Raum") +
+    `<div class="panel"><h2>Admin-Passwort</h2><p class="hint">Mit Passwort öffnet sich die Datei im normalen Modus: Dann lassen sich nur sonstige Veranstaltungen eintragen. Das ist ein Bedienschutz, kein echter Zugriffsschutz (siehe Anleitung).</p>
+      <div class="row"><input type="password" id="pwNew" placeholder="${data.adminHash ? "Neues Passwort" : "Passwort festlegen"}"><button id="pwSet">${data.adminHash ? "Ändern" : "Festlegen"}</button>${data.adminHash ? `<button id="pwClear" class="small">Passwort entfernen</button>` : ""}</div><div id="pwMsg" class="msg"></div></div>` +
     `<div class="panel"><h2>Schüler <span class="stat">(${data.students.length})</span></h2><p class="hint">Schüler werden über den Import-Reiter eingelesen und den Klassen zugeordnet. Sie werden für die Raumgröße genutzt.</p></div>`;
 }
 
@@ -612,6 +653,7 @@ $("#dataGrid").addEventListener("change", e => {
   const el = e.target, key = el.dataset.key; if (!key) return;
   snapshot();
   const obj = byId(data[key], el.dataset.id), f = el.dataset.field;
+  if (key === "subjects" && f === "name") data.courses.forEach(c => { if (c.subject === obj.name) c.subject = el.value; });
   if (f === "classNames") obj.classIds = el.value.split(/[\s,/]+/).filter(Boolean).map(n => ensureClass(n));
   else if (f === "hours" || f === "seats") obj[f] = Number(el.value) || 0;
   else obj[f] = el.value;
@@ -621,7 +663,8 @@ $("#dataGrid").addEventListener("click", e => {
   const add = e.target.dataset.add, del = e.target.dataset.del;
   if (add) {
     snapshot();
-    const blank = { courses: { id: uid("k"), subject: "Neues Fach", teacherId: "", classIds: [], hours: 1, roomId: "" },
+    const blank = { subjects: { id: uid("f"), short: "NEU", name: "Neues Fach" }, categories: { id: uid("g"), name: "Neue Kategorie" },
+      courses: { id: uid("k"), subject: data.subjects[0]?.name || "Neues Fach", teacherId: "", classIds: [], hours: 1, roomId: "" },
       teachers: { id: uid("t"), short: "NEU", name: "" }, classes: { id: uid("c"), name: "Neue Klasse", departmentId: data.departments[0]?.id },
       rooms: { id: uid("r"), name: "Neuer Raum", seats: 30 },
       departments: { id: uid("a"), name: "Neue Abteilung", days: DAYS.map(() => []) } }[add];
@@ -638,6 +681,7 @@ $("#dataGrid").addEventListener("click", e => {
     if (del === "teachers") data.courses.forEach(c => { if (c.teacherId === id) c.teacherId = ""; });
     data.events.forEach(ev => { ev.teacherIds = ev.teacherIds.filter(x => x !== id); ev.classIds = ev.classIds.filter(x => x !== id); if (ev.roomId === id) ev.roomId = ""; });
     if (del === "classes") { data.courses.forEach(c => c.classIds = c.classIds.filter(x => x !== id)); data.students = data.students.filter(s => s.classId !== id); }
+    if (del === "categories") data.events.forEach(ev => { if (ev.categoryId === id) ev.categoryId = ""; });
     if (del === "departments") { data.classes.forEach(c => { if (c.departmentId === id) c.departmentId = data.departments[0].id; }); data.lessons = data.lessons.filter(l => l.deptId !== id); }
     persist(); renderData();
   }
@@ -742,6 +786,11 @@ function parseCsv(text) {
 $("#impFile").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   const buf = await f.arrayBuffer();
+  if (/\.xlsx$/i.test(f.name)) {
+    try { $("#impText").value = (await readXlsx(buf)).map(r => r.map(v => /[;"]/.test(v) ? `"${v.replace(/"/g, "")}"` : v).join(";")).join("\n"); impMsg("Excel-Datei gelesen. Bitte prüfen und dann importieren.", "ok"); }
+    catch (err) { impMsg("Excel-Datei konnte nicht gelesen werden: " + err.message, "bad"); }
+    return;
+  }
   let txt = new TextDecoder("utf-8").decode(buf);
   if (txt.includes("�")) txt = new TextDecoder("windows-1252").decode(buf); // Excel-CSV
   $("#impText").value = txt;
@@ -752,7 +801,12 @@ $("#btnImport").onclick = () => {
   snapshot();
   let added = 0, updated = 0; const skipped = [];
   for (const r of rows) {
-    if (kind === "teachers") {
+    if (kind === "subjects") {
+      const [short, name] = r; if (!short && !name) continue;
+      const nm = name || short;
+      const x = data.subjects.find(x => x.short.toLowerCase() === String(short).toLowerCase() || x.name.toLowerCase() === nm.toLowerCase());
+      if (x) { x.short = short || x.short; x.name = nm; updated++; } else { data.subjects.push({ id: uid("f"), short: short || nm.slice(0, 3).toUpperCase(), name: nm }); added++; }
+    } else if (kind === "teachers") {
       const [short, name = ""] = r; if (!short) continue;
       const t = data.teachers.find(t => t.short.toLowerCase() === short.toLowerCase());
       if (t) { t.name = name || t.name; updated++; } else { data.teachers.push({ id: uid("t"), short, name }); added++; }
@@ -773,6 +827,7 @@ $("#btnImport").onclick = () => {
       const [subject, short, cls = "", hours = "1"] = r; if (!subject) continue;
       const t = data.teachers.find(t => t.short.toLowerCase() === String(short).toLowerCase());
       if (short && !t) skipped.push(short);
+      if (!data.subjects.some(f => f.name.toLowerCase() === subject.toLowerCase())) data.subjects.push({ id: uid("f"), short: subject.slice(0, 3).toUpperCase(), name: subject });
       const classIds = cls.split(/[\s,/]+/).filter(Boolean).map(n => ensureClass(n));
       const x = data.courses.find(c => c.subject === subject && c.teacherId === (t?.id || "") && c.classIds.join() === classIds.join());
       if (x) { x.hours = Number(hours) || x.hours; updated++; }
@@ -782,6 +837,39 @@ $("#btnImport").onclick = () => {
   persist();
   impMsg(`${added} neu, ${updated} aktualisiert.` + (skipped.length ? ` Unbekannte Kürzel: ${[...new Set(skipped)].join(", ")} (erst Lehrkräfte importieren).` : ""), skipped.length ? "bad" : "ok");
 };
+// Liest das erste Tabellenblatt einer .xlsx-Datei (ohne Zusatzbibliothek).
+async function readXlsx(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf), td = new TextDecoder();
+  let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("keine gültige Excel-Datei");
+  const files = {}; let q = dv.getUint32(e + 16, true);
+  for (let i = 0, n = dv.getUint16(e + 10, true); i < n; i++) {
+    const nl = dv.getUint16(q + 28, true), xl = dv.getUint16(q + 30, true), cl = dv.getUint16(q + 32, true);
+    files[td.decode(u8.subarray(q + 46, q + 46 + nl))] = { method: dv.getUint16(q + 10, true), size: dv.getUint32(q + 20, true), off: dv.getUint32(q + 42, true) };
+    q += 46 + nl + xl + cl;
+  }
+  const read = async name => {
+    const f = files[name]; if (!f) return null;
+    const start = f.off + 30 + dv.getUint16(f.off + 26, true) + dv.getUint16(f.off + 28, true);
+    const raw = u8.subarray(start, start + f.size);
+    if (f.method === 0) return td.decode(raw);
+    return new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+  };
+  const xml = t => new DOMParser().parseFromString(t, "application/xml");
+  const ss = await read("xl/sharedStrings.xml");
+  const strings = ss ? [...xml(ss).getElementsByTagName("si")].map(si => [...si.getElementsByTagName("t")].map(t => t.textContent).join("")) : [];
+  const sheet = Object.keys(files).filter(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/)))[0];
+  if (!sheet) throw new Error("kein Tabellenblatt gefunden");
+  const col = ref => [...ref.replace(/\d+/g, "")].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+  return [...xml(await read(sheet)).getElementsByTagName("row")].map(row => {
+    const out = [];
+    for (const c of row.getElementsByTagName("c")) {
+      const t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0]?.textContent ?? "";
+      out[col(c.getAttribute("r") || "A")] = t === "s" ? strings[+v] : t === "inlineStr" ? [...c.getElementsByTagName("t")].map(x => x.textContent).join("") : v;
+    }
+    return Array.from(out, v => String(v ?? "").trim());
+  }).filter(r => r.some(Boolean));
+}
 function impMsg(t, k) { const m = $("#impMsg"); m.textContent = t; m.className = "msg " + k; }
 
 // ---------- Datei öffnen / speichern ----------
@@ -799,7 +887,8 @@ $("#fileOpen").onchange = async e => {
   try {
     const d = JSON.parse(await f.text());
     if (!d.courses || !d.lessons) throw new Error("keine Stundenplan-Datei");
-    snapshot(); data = migrate(d); dirty = false; persist(false); renderAll();
+    snapshot(); data = migrate(d); dirty = false; persist(false);
+    isAdmin = !data.adminHash; myEvents.clear(); if (!isAdmin) showTab("plan"); renderRole(); renderAll();
     say(`${f.name} geladen.`, "ok");
   } catch (err) { say("Datei konnte nicht gelesen werden: " + err.message, "bad"); }
   e.target.value = "";
@@ -807,16 +896,53 @@ $("#fileOpen").onchange = async e => {
 $("#btnPrint").onclick = () => window.print();
 window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 
+// ---------- Rollen ----------
+// Ohne Admin-Passwort ist jeder Admin. Mit Passwort startet die Datei im normalen Modus.
+let isAdmin = !data.adminHash;
+async function hashPw(pw) {
+  const txt = "stundenplaner:" + pw;
+  if (crypto?.subtle) return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt)))].map(b => b.toString(16).padStart(2, "0")).join("");
+  let h = 2166136261; for (const ch of txt) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return "fnv" + h.toString(16);
+}
+function renderRole() {
+  document.body.classList.toggle("user-mode", !isAdmin);
+  $("#roleBox").innerHTML = isAdmin
+    ? `<span class="badge admin">Admin</span>${data.adminHash ? `<button class="small" id="btnLogout">Abmelden</button>` : ""}`
+    : `<span class="badge user">Normaler Modus</span><input type="password" id="pwLogin" placeholder="Admin-Passwort" style="width:130px"><button class="small" id="btnLogin">Anmelden</button>`;
+  const b = $("#banner");
+  b.hidden = !(isAdmin && !data.adminHash);
+  b.textContent = "Kein Admin-Passwort festgelegt: Alle können alles bearbeiten. Unter Stammdaten → Admin-Passwort eines festlegen, bevor die Datei weitergegeben wird.";
+  if (!isAdmin) showTab("plan");
+}
+$("#roleBox").addEventListener("click", async e => {
+  if (e.target.id === "btnLogout") { isAdmin = false; showTab("plan"); renderRole(); renderAll(); }
+  if (e.target.id === "btnLogin") {
+    if (await hashPw($("#pwLogin").value) === data.adminHash) { isAdmin = true; renderRole(); renderAll(); evMsg("", ""); say("Als Admin angemeldet.", "ok"); }
+    else { $("#pwLogin").value = ""; say("Passwort falsch.", "bad"); }
+  }
+});
+$("#roleBox").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "pwLogin") $("#btnLogin").click(); });
+$("#dataGrid").addEventListener("click", async e => {
+  if (e.target.id === "pwSet") {
+    const pw = $("#pwNew").value;
+    if (pw.length < 4) { $("#pwMsg").textContent = "Mindestens 4 Zeichen."; $("#pwMsg").className = "msg bad"; return; }
+    snapshot(); data.adminHash = await hashPw(pw); persist(); renderRole(); renderData();
+    $("#pwMsg").textContent = "Passwort gespeichert. Es gilt, sobald die Datei gespeichert und neu geöffnet wird."; $("#pwMsg").className = "msg ok";
+  }
+  if (e.target.id === "pwClear") { if (!confirmDelete(e.target)) return; snapshot(); delete data.adminHash; persist(); renderRole(); renderData(); }
+});
+
 // ---------- Reiter ----------
 const TABS = ["plan", "data", "raster", "import"];
-document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
-  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x === b));
-  TABS.forEach(t => $("#tab-" + t).hidden = t !== b.dataset.tab);
-  renderAll();
-});
+function showTab(name) {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
+  TABS.forEach(t => $("#tab-" + t).hidden = t !== name);
+}
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { showTab(b.dataset.tab); renderAll(); });
 function renderAll() { render(); renderData(); renderRaster(); fillEventForm(editingEvent && byId(data.events, editingEvent)); }
 
 persist(false);
+renderRole();
 renderAll();
 })();
 </script>

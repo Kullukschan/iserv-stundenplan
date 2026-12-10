@@ -12,18 +12,29 @@ Ein Stundenplan-Werkzeug mit Drag & Drop, das als **einzelne HTML-Datei** läuft
    - Konflikte werden über die echten Uhrzeiten geprüft, auch zwischen Abteilungen. Wer in beiden Abteilungen unterrichtet, kann also nicht doppelt verplant werden.
    - Raumkarten auf eine Stunde ziehen, um den Raum zu ändern.
    - Stunden zurück in „Offene Stunden“ ziehen, um sie zu entfernen. Strg+Z macht rückgängig.
-   - **Eigener Eintrag** (links unten): freier Titel und freie Uhrzeit, z. B. „Klassenkonferenz“ 14:35–15:05, mit beteiligten Lehrkräften, Klassen und Raum. Der Eintrag blockiert diese Zeit und wird bei Konflikten berücksichtigt. Zum Ändern im Plan anklicken.
+   - **Sonstige Veranstaltung** (links unten): Kategorie wählen (z. B. Klassenkonferenz, Ausflug, Workshop), optional einen Titel, freie Uhrzeit, beteiligte Lehrkräfte, Klassen und Raum. Die Veranstaltung blockiert diese Zeit und wird bei Konflikten berücksichtigt. Zum Ändern im Plan anklicken.
 5. **Speichern** lädt eine Datei `stundenplan-daten-JJJJ-MM-TT.json` herunter. Diese Datei in IServ (Dateien, z. B. Gruppenordner der Stundenplaner) ablegen und beim nächsten Mal mit **Datei öffnen** laden.
 
 Der Browser merkt sich den letzten Stand zusätzlich lokal. Die gespeicherte Datei ist aber der verbindliche Stand.
 
-## CSV-Import
+## Rollen: Admin und normaler Modus
 
-Erste Zeile = Spaltennamen, Trennzeichen Semikolon oder Komma.
+- **Admin** pflegt alle Listen (Räume, Lehrkräfte, Schüler, Fächer, Kurse, Kategorien), die Zeitraster und plant die Stunden.
+- **Normaler Modus** kann nur sonstige Veranstaltungen eintragen und einer vorgegebenen Kategorie zuordnen. Veranstaltungen anderer kann nur ein Admin ändern.
+- Unter Stammdaten → Admin-Passwort ein Passwort festlegen und die Datei speichern. Wer die Datei danach öffnet, ist im normalen Modus und kann sich oben rechts als Admin anmelden.
+
+**Wichtig:** Das Passwort ist ein Bedienschutz, kein echter Zugriffsschutz. Die Datendatei ist eine lesbare Textdatei, und wer sie bearbeiten kann, kann darin alles ändern. Echten Schutz bieten die Ordnerrechte in IServ: Die Datendatei sollte in einem Ordner liegen, in den nur die Stundenplaner schreiben dürfen. Wenn normale Nutzer selbst speichern sollen, brauchen sie Schreibrechte auf die Datei, und dann ist der Schutz nur so gut wie das Passwort in der Oberfläche. Für echte, serverseitige Rollen wäre eine Server-Version mit IServ-Anmeldung nötig.
+
+## Listen-Import (CSV oder Excel)
+
+Unter **Import** eine CSV- oder Excel-Datei (.xlsx, erstes Tabellenblatt) wählen oder Daten einfügen.
+
+Erste Zeile = Spaltennamen, bei CSV Trennzeichen Semikolon oder Komma.
 
 | Art | Spalten | Beispiel |
 | --- | --- | --- |
 | Lehrkräfte | Kürzel; Name | `MÜL;Frau Müller` |
+| Fächer | Kürzel; Name | `M;Mathe` |
 | Klassen | Name; Abteilung | `5a;Sekundarstufe` |
 | Schüler | Name; Klasse | `Max Muster;5a` |
 | Räume | Name; Plätze | `101;30` |

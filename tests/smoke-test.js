@@ -50,7 +50,8 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
   check(msg.includes("YIL hat 14:35–15:05 schon Klassenkonferenz"), "Konflikt mit eigenem Eintrag nicht erkannt: " + msg);
 
   // 4) Neuen eigenen Eintrag anlegen
-  await p.fill("#evTitle", "Fachkonferenz Mathe");
+  await p.selectOption("#evCat", { label: "Fachkonferenz" });
+  await p.fill("#evTitle", "Mathe");
   await p.selectOption("#evDay", "3");
   await p.fill("#evFrom", "13:30");
   await p.fill("#evTo", "14:15");
@@ -58,7 +59,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
   await p.click("#evSave");
   check((await p.textContent("#evMsg")).includes("eingetragen"), "Eintrag nicht gespeichert: " + await p.textContent("#evMsg"));
   await view("teacher", "MÜL – Frau Müller");
-  check(await p.locator('.eventcard:has-text("Fachkonferenz Mathe")').count() === 1, "Eintrag nicht in der Ansicht der Lehrkraft");
+  check(await p.locator('.eventcard:has-text("Fachkonferenz: Mathe")').count() === 1, "Eintrag nicht in der Ansicht der Lehrkraft");
 
   // 5) Zeitraster-Editor zeigt die Zeiten je Tag
   await p.click("[data-tab=raster]");
@@ -74,6 +75,37 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
   await p.click("#btnImport");
   const imp = await p.textContent("#impMsg");
   check(imp.startsWith("1 neu"), "Import fehlgeschlagen: " + imp);
+
+  // 7) Excel-Import
+  await p.selectOption("#impKind", "teachers");
+  await p.setInputFiles("#impFile", path.join(__dirname, "fixtures/lehrkraefte.xlsx"));
+  await p.waitForFunction(() => document.querySelector("#impText").value.includes("BEC"));
+  await p.click("#btnImport");
+  check((await p.textContent("#impMsg")).startsWith("2 neu"), "Excel-Import fehlgeschlagen: " + await p.textContent("#impMsg"));
+
+  // 8) Rollen: Passwort festlegen, neu laden -> normaler Modus
+  await p.click("[data-tab=data]");
+  await p.fill("#pwNew", "geheim1");
+  await p.click("#pwSet");
+  await p.waitForFunction(() => document.querySelector("#pwMsg").textContent.includes("gespeichert"));
+  await p.reload();
+  check(await p.locator("body.user-mode").count() === 1, "Normaler Modus nicht aktiv");
+  check(!(await p.locator("[data-tab=data]").isVisible()), "Stammdaten im normalen Modus sichtbar");
+  check(!(await p.locator("#pool").isVisible()), "Offene Stunden im normalen Modus sichtbar");
+  await p.selectOption("#evCat", { label: "Ausflug" });
+  await p.fill("#evTitle", "Zoo");
+  await p.selectOption("#evDay", "4");
+  await p.fill("#evFrom", "08:00"); await p.fill("#evTo", "12:00");
+  await p.fill("#evClasses", "3a");
+  await p.click("#evSave");
+  check((await p.textContent("#evMsg")).includes("Ausflug: Zoo"), "Normaler Nutzer kann keine Veranstaltung anlegen: " + await p.textContent("#evMsg"));
+  await view("teacher", "YIL – Herr Yilmaz");
+  await p.locator('.eventcard:has-text("Klassenkonferenz")').click();
+  check((await p.textContent("#evMsg")).includes("Nur Admins"), "Fremde Veranstaltung im normalen Modus änderbar");
+  await p.fill("#pwLogin", "falsch"); await p.click("#btnLogin");
+  check(await p.locator("body.user-mode").count() === 1, "Falsches Passwort akzeptiert");
+  await p.fill("#pwLogin", "geheim1"); await p.click("#btnLogin");
+  await p.waitForFunction(() => !document.body.classList.contains("user-mode"));
 
   await p.click("[data-tab=plan]");
   await view("teacher", "KRA – Frau Kraus");
