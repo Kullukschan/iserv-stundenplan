@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stundenplaner</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --line: #d9dde3; --ink: #1d2430; --quiet: #677283;
+    --accent: #2f6fde; --ok: #1f9d55; --bad: #d64545; --warn: #d98e04;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0 12px 0 0; }
+  button, select, input { font: inherit; }
+  button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  select, input[type=text], input[type=number] { border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: #fff; }
+  .spacer { flex: 1; }
+  .tabs { display: flex; gap: 4px; }
+  .tabs button.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+  main { padding: 16px; }
+  .layout { display: grid; grid-template-columns: 260px 1fr; gap: 16px; align-items: start; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .panel h2 { font-size: 14px; margin: 0 0 8px; }
+  .hint { color: var(--quiet); font-size: 12px; }
+  .viewbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  table.grid { border-collapse: collapse; width: 100%; table-layout: fixed; background: var(--panel); }
+  table.grid th, table.grid td { border: 1px solid var(--line); padding: 4px; vertical-align: top; }
+  table.grid th { background: #eef1f5; font-weight: 600; font-size: 13px; }
+  table.grid th.time { width: 92px; text-align: left; }
+  table.grid td { height: 64px; }
+  td.slot.ok { background: #e7f6ec; }
+  td.slot.bad { background: #fbe9e9; }
+  td.slot.over { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .card { border-radius: 6px; padding: 4px 6px; margin: 2px 0; cursor: grab; border: 1px solid rgba(0,0,0,.12); font-size: 12px; user-select: none; }
+  .card b { font-size: 13px; }
+  .card .meta { color: #333; opacity: .8; }
+  .card.dragging { opacity: .4; }
+  .card.room { background: #fff; border-style: dashed; }
+  .card .warn { color: var(--bad); font-weight: 600; }
+  .pool { min-height: 80px; border: 1px dashed var(--line); border-radius: 6px; padding: 4px; }
+  .pool.over { border-color: var(--accent); background: #eef4ff; }
+  .list { display: flex; flex-direction: column; gap: 4px; max-height: 340px; overflow: auto; }
+  .msg { margin-top: 8px; min-height: 20px; font-size: 13px; }
+  .msg.bad { color: var(--bad); } .msg.ok { color: var(--ok); }
+  .data-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  table.data { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.data td, table.data th { border-bottom: 1px solid var(--line); padding: 3px 4px; text-align: left; }
+  table.data input, table.data select { width: 100%; }
+  textarea { width: 100%; min-height: 110px; font: 12px/1.4 ui-monospace, Consolas, monospace; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+  .del { border: none; background: none; color: var(--quiet); cursor: pointer; padding: 0 4px; }
+  .del:hover { color: var(--bad); }
+  .stat { font-size: 12px; color: var(--quiet); }
+  @media print {
+    header, .no-print, .layout > .panel:first-child { display: none !important; }
+    .layout { display: block; } body { background: #fff; }
+    td.slot.ok, td.slot.bad { background: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Stundenplaner</h1>
+  <div class="tabs">
+    <button data-tab="plan" class="active">Planen</button>
+    <button data-tab="data">Stammdaten</button>
+    <button data-tab="import">Import</button>
+  </div>
+  <span class="spacer"></span>
+  <span id="saveState" class="stat"></span>
+  <button id="btnOpen" title="Datendatei (.json) öffnen">Datei öffnen</button>
+  <button id="btnSave" class="primary" title="Aktuellen Stand als Datei speichern">Speichern</button>
+  <button id="btnPrint">Drucken</button>
+  <input type="file" id="fileOpen" accept=".json,application/json" hidden>
+</header>
+
+<main>
+  <!-- PLANEN -->
+  <section id="tab-plan">
+    <div class="layout">
+      <div class="panel no-print">
+        <h2>Offene Stunden</h2>
+        <div class="hint">Kurskarte in das Raster ziehen. Zurück hierher ziehen entfernt die Stunde.</div>
+        <div id="pool" class="pool list" style="margin-top:8px"></div>
+        <h2 style="margin-top:16px">Räume</h2>
+        <div class="hint">Raumkarte auf eine Stunde ziehen, um den Raum zu ändern.</div>
+        <div id="roomPool" class="list" style="margin-top:8px"></div>
+      </div>
+      <div>
+        <div class="viewbar no-print">
+          <label>Ansicht
+            <select id="viewMode">
+              <option value="class">Klasse</option>
+              <option value="teacher">Lehrkraft</option>
+              <option value="room">Raum</option>
+            </select>
+          </label>
+          <select id="viewEntity"></select>
+          <span class="spacer"></span>
+          <button id="btnUndo" title="Letzte Änderung rückgängig (Strg+Z)">Rückgängig</button>
+          <span id="progress" class="stat"></span>
+        </div>
+        <h2 id="printTitle" style="margin:0 0 8px;font-size:16px"></h2>
+        <table class="grid" id="grid"></table>
+        <div id="msg" class="msg no-print"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STAMMDATEN -->
+  <section id="tab-data" hidden>
+    <div class="data-grid" id="dataGrid"></div>
+  </section>
+
+  <!-- IMPORT -->
+  <section id="tab-import" hidden>
+    <div class="panel">
+      <h2>CSV-Import</h2>
+      <p class="hint">Daten aus einem IServ-Export, aus Untis oder aus Excel einfügen (Trennzeichen Semikolon oder Komma, erste Zeile = Spaltennamen). Vorhandene Einträge mit gleichem Namen bzw. Kürzel werden aktualisiert, nichts wird gelöscht.</p>
+      <div class="row">
+        <label>Art
+          <select id="impKind">
+            <option value="teachers">Lehrkräfte – Spalten: Kürzel; Name</option>
+            <option value="classes">Klassen – Spalten: Name</option>
+            <option value="students">Schüler – Spalten: Name; Klasse</option>
+            <option value="rooms">Räume – Spalten: Name; Plätze</option>
+            <option value="courses">Kurse – Spalten: Fach; Lehrkraft; Klassen; Stunden</option>
+          </select>
+        </label>
+        <input type="file" id="impFile" accept=".csv,.txt">
+      </div>
+      <textarea id="impText" placeholder="Kürzel;Name&#10;MÜL;Frau Müller&#10;SCH;Herr Schmidt"></textarea>
+      <div class="row"><button class="primary" id="btnImport">Importieren</button><span id="impMsg" class="msg"></span></div>
+      <p class="hint">Bei Kursen mehrere Klassen mit Leerzeichen oder „/“ trennen, z. B. <code>Sport;KRA;7a/7b;3</code>. Die Lehrkraft wird über das Kürzel zugeordnet.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+"use strict";
+
+// ---------- Daten ----------
+const STORE_KEY = "stundenplaner-v1";
+const DAYS = ["Mo", "Di", "Mi", "Do", "Fr"];
+const PALETTE = ["#cfe0ff", "#ffe1c7", "#d6f2d8", "#f7d4e7", "#e5dcff", "#fff1b8", "#cdeff2", "#f2d6cc", "#dfe8c8", "#e8e8e8"];
+
+const uid = (p) => p + Math.random().toString(36).slice(2, 9);
+
+function sampleData() {
+  const t = [["MÜL","Frau Müller"],["SCH","Herr Schmidt"],["KRA","Frau Kraus"],["YIL","Herr Yilmaz"]]
+    .map(([short, name]) => ({ id: uid("t"), short, name }));
+  const c = ["5a","5b","7a"].map(name => ({ id: uid("c"), name }));
+  const r = [["101",30],["102",30],["Bio-Raum",28],["Turnhalle",60]].map(([name, seats]) => ({ id: uid("r"), name, seats }));
+  const by = (arr, k, v) => arr.find(x => x[k] === v).id;
+  const courses = [
+    ["Mathe","MÜL",["5a"],4],["Deutsch","SCH",["5a"],4],["Englisch","YIL",["5a"],4],["Sport","KRA",["5a","5b"],3],
+    ["Mathe","MÜL",["5b"],4],["Deutsch","SCH",["5b"],4],["Biologie","KRA",["5b"],2],
+    ["Mathe","YIL",["7a"],4],["Englisch","YIL",["7a"],3],["Biologie","KRA",["7a"],2]
+  ].map(([subject, ts, cls, hours]) => ({
+    id: uid("k"), subject, teacherId: by(t,"short",ts), classIds: cls.map(n => by(c,"name",n)), hours,
+    roomId: subject === "Sport" ? by(r,"name","Turnhalle") : subject === "Biologie" ? by(r,"name","Bio-Raum") : ""
+  }));
+  return {
+    version: 1,
+    periods: [["1","08:00","08:45"],["2","08:50","09:35"],["3","09:55","10:40"],["4","10:45","11:30"],["5","11:45","12:30"],["6","12:35","13:20"],["7","14:00","14:45"],["8","14:50","15:35"]]
+      .map(([label, from, to]) => ({ label, from, to })),
+    teachers: t, classes: c, rooms: r,
+    students: [{ id: uid("s"), name: "Beispiel Schülerin", classId: c[0].id }],
+    courses, lessons: []
+  };
+}
+
+let data;
+try { data = JSON.parse(localStorage.getItem(STORE_KEY)) || sampleData(); } catch { data = sampleData(); }
+let dirty = false;
+const undoStack = [];
+
+function snapshot() { undoStack.push(JSON.stringify(data)); if (undoStack.length > 50) undoStack.shift(); }
+function persist(markDirty = true) {
+  localStorage.setItem(STORE_KEY, JSON.stringify(data));
+  if (markDirty) dirty = true;
+  document.getElementById("saveState").textContent = dirty ? "Nicht als Datei gespeichert" : "Gespeichert";
+}
+
+const byId = (arr, id) => arr.find(x => x.id === id);
+const teacher = id => byId(data.teachers, id);
+const room = id => byId(data.rooms, id);
+const klass = id => byId(data.classes, id);
+const course = id => byId(data.courses, id);
+const colorOf = c => PALETTE[Math.abs([...c.subject].reduce((h, ch) => h * 31 + ch.charCodeAt(0), 7)) % PALETTE.length];
+const courseLabel = c => `${c.subject} ${c.classIds.map(id => klass(id)?.name || "?").join("/")}`;
+const studentsOf = c => data.students.filter(s => c.classIds.includes(s.classId)).length;
+const planned = c => data.lessons.filter(l => l.courseId === c.id).length;
+
+// ---------- Konfliktprüfung ----------
+// Liefert eine Liste von Konflikt-Texten, wenn Kurs c (optional Raum roomId) in Slot day/period gelegt wird.
+function conflicts(c, day, period, roomId, ignoreLessonId) {
+  const out = [];
+  const others = data.lessons.filter(l => l.day === day && l.period === period && l.id !== ignoreLessonId);
+  for (const l of others) {
+    const oc = course(l.courseId); if (!oc) continue;
+    if (oc.teacherId && oc.teacherId === c.teacherId) out.push(`${teacher(c.teacherId)?.short} unterrichtet schon ${courseLabel(oc)}`);
+    const shared = oc.classIds.filter(id => c.classIds.includes(id));
+    if (shared.length) out.push(`Klasse ${shared.map(id => klass(id)?.name).join("/")} hat schon ${oc.subject}`);
+    if (roomId && l.roomId === roomId) out.push(`Raum ${room(roomId)?.name} ist belegt (${courseLabel(oc)})`);
+  }
+  return out;
+}
+function roomWarning(c, roomId) {
+  const r = room(roomId); if (!r || !r.seats) return "";
+  const n = studentsOf(c);
+  return n > r.seats ? `${r.name} hat nur ${r.seats} Plätze für ${n} Schüler` : "";
+}
+function freeRoom(c, day, period, ignoreLessonId) {
+  const busy = new Set(data.lessons.filter(l => l.day === day && l.period === period && l.id !== ignoreLessonId).map(l => l.roomId));
+  if (c.roomId && !busy.has(c.roomId)) return c.roomId;
+  if (c.roomId) return c.roomId; // Wunschraum trotzdem setzen, Konflikt wird angezeigt
+  const r = data.rooms.find(r => !busy.has(r.id));
+  return r ? r.id : "";
+}
+
+// ---------- Ansicht ----------
+const $ = s => document.querySelector(s);
+const viewMode = $("#viewMode"), viewEntity = $("#viewEntity");
+
+function entitiesFor(mode) {
+  if (mode === "class") return data.classes.map(c => [c.id, c.name]);
+  if (mode === "teacher") return data.teachers.map(t => [t.id, `${t.short} – ${t.name}`]);
+  return data.rooms.map(r => [r.id, r.name]);
+}
+function fillEntitySelect() {
+  const keep = viewEntity.value;
+  viewEntity.innerHTML = entitiesFor(viewMode.value).map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join("");
+  if ([...viewEntity.options].some(o => o.value === keep)) viewEntity.value = keep;
+}
+function matchesView(c, l) {
+  const id = viewEntity.value, m = viewMode.value;
+  if (m === "class") return c.classIds.includes(id);
+  if (m === "teacher") return c.teacherId === id;
+  return l ? l.roomId === id : c.roomId === id;
+}
+const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch]));
+
+function cardHtml(c, l) {
+  const t = teacher(c.teacherId);
+  const rid = l ? l.roomId : c.roomId;
+  const warn = l ? [...conflicts(c, l.day, l.period, l.roomId, l.id), roomWarning(c, l.roomId)].filter(Boolean) : [];
+  const meta = [t?.short, rid ? room(rid)?.name : (l ? "kein Raum" : "")].filter(Boolean).join(" · ");
+  const extra = l ? "" : ` <span class="meta">(${c.hours - planned(c)} offen)</span>`;
+  return `<div class="card" draggable="true" style="background:${colorOf(c)}"
+      data-course="${c.id}" ${l ? `data-lesson="${l.id}"` : ""} title="${esc(warn.join("\n"))}">
+      <b>${esc(courseLabel(c))}</b>${extra}<div class="meta">${esc(meta)}</div>
+      ${warn.length ? `<div class="warn">⚠ ${esc(warn[0])}${warn.length > 1 ? ` (+${warn.length - 1})` : ""}</div>` : ""}
+    </div>`;
+}
+
+function render() {
+  fillEntitySelect();
+  const name = viewEntity.selectedOptions[0]?.textContent || "";
+  $("#printTitle").textContent = `Stundenplan ${({class:"Klasse",teacher:"Lehrkraft",room:"Raum"})[viewMode.value]} ${name}`;
+
+  // Raster
+  let html = `<tr><th class="time">Stunde</th>${DAYS.map(d => `<th>${d}</th>`).join("")}</tr>`;
+  data.periods.forEach((p, pi) => {
+    html += `<tr><th class="time">${esc(p.label)}.<br><span class="stat">${esc(p.from)}–${esc(p.to)}</span></th>`;
+    DAYS.forEach((_, di) => {
+      const ls = data.lessons.filter(l => l.day === di && l.period === pi).filter(l => { const c = course(l.courseId); return c && matchesView(c, l); });
+      html += `<td class="slot" data-day="${di}" data-period="${pi}">${ls.map(l => cardHtml(course(l.courseId), l)).join("")}</td>`;
+    });
+    html += "</tr>";
+  });
+  $("#grid").innerHTML = html;
+
+  // Pool: Kurse der Ansicht mit offenen Stunden
+  const open = data.courses.filter(c => matchesView(c, null) || viewMode.value === "room").filter(c => planned(c) < c.hours);
+  $("#pool").innerHTML = open.length ? open.map(c => cardHtml(c, null)).join("") : `<div class="hint">Alle Stunden dieser Ansicht sind verplant.</div>`;
+  $("#roomPool").innerHTML = data.rooms.map(r => `<div class="card room" draggable="true" data-room="${r.id}"><b>${esc(r.name)}</b> <span class="meta">${r.seats ? r.seats + " Plätze" : ""}</span></div>`).join("");
+
+  const total = data.courses.reduce((s, c) => s + Number(c.hours || 0), 0);
+  $("#progress").textContent = `${data.lessons.length} von ${total} Stunden verplant`;
+}
+
+// ---------- Drag & Drop ----------
+let drag = null; // {type:'course'|'lesson'|'room', courseId, lessonId, roomId}
+
+function clearMarks() { document.querySelectorAll("td.slot").forEach(td => td.classList.remove("ok", "bad", "over")); }
+function markSlots() {
+  if (!drag || drag.type === "room") return;
+  const c = course(drag.courseId);
+  document.querySelectorAll("td.slot").forEach(td => {
+    const d = +td.dataset.day, p = +td.dataset.period;
+    const rid = freeRoom(c, d, p, drag.lessonId);
+    const bad = conflicts(c, d, p, drag.type === "lesson" ? byId(data.lessons, drag.lessonId).roomId : rid, drag.lessonId).length > 0;
+    td.classList.add(bad ? "bad" : "ok");
+  });
+}
+function say(text, kind = "") { const m = $("#msg"); m.textContent = text; m.className = "msg no-print " + kind; }
+
+document.addEventListener("dragstart", e => {
+  const el = e.target.closest?.(".card"); if (!el) return;
+  if (el.dataset.room) drag = { type: "room", roomId: el.dataset.room };
+  else drag = { type: el.dataset.lesson ? "lesson" : "course", courseId: el.dataset.course, lessonId: el.dataset.lesson };
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", "x");
+  el.classList.add("dragging");
+  setTimeout(markSlots, 0);
+});
+document.addEventListener("dragend", e => { e.target.classList?.remove("dragging"); drag = null; clearMarks(); $("#pool").classList.remove("over"); });
+
+document.addEventListener("dragover", e => {
+  if (!drag) return;
+  const td = e.target.closest?.("td.slot"), pool = e.target.closest?.("#pool");
+  if (drag.type === "room") { if (e.target.closest?.(".card[data-lesson]")) e.preventDefault(); return; }
+  if (td || (pool && drag.type === "lesson")) {
+    e.preventDefault();
+    document.querySelectorAll("td.slot.over").forEach(x => x.classList.remove("over"));
+    td?.classList.add("over");
+    $("#pool").classList.toggle("over", !!pool);
+  }
+});
+
+document.addEventListener("drop", e => {
+  if (!drag) return;
+  e.preventDefault();
+  const td = e.target.closest?.("td.slot"), pool = e.target.closest?.("#pool");
+
+  if (drag.type === "room") {
+    const lc = e.target.closest?.(".card[data-lesson]"); if (!lc) return;
+    const l = byId(data.lessons, lc.dataset.lesson);
+    snapshot(); l.roomId = drag.roomId;
+    const c = course(l.courseId);
+    const w = [...conflicts(c, l.day, l.period, l.roomId, l.id), roomWarning(c, l.roomId)].filter(Boolean);
+    say(w.length ? "Raum gesetzt, aber: " + w.join("; ") : `Raum ${room(l.roomId).name} gesetzt.`, w.length ? "bad" : "ok");
+  } else if (pool && drag.type === "lesson") {
+    snapshot(); data.lessons = data.lessons.filter(l => l.id !== drag.lessonId);
+    say("Stunde entfernt.", "ok");
+  } else if (td) {
+    const d = +td.dataset.day, p = +td.dataset.period, c = course(drag.courseId);
+    snapshot();
+    let l;
+    if (drag.type === "lesson") { l = byId(data.lessons, drag.lessonId); l.day = d; l.period = p; }
+    else {
+      if (planned(c) >= c.hours) { undoStack.pop(); say(`${courseLabel(c)} ist schon vollständig verplant.`, "bad"); return; }
+      l = { id: uid("l"), courseId: c.id, day: d, period: p, roomId: freeRoom(c, d, p) };
+      data.lessons.push(l);
+    }
+    const w = [...conflicts(c, d, p, l.roomId, l.id), roomWarning(c, l.roomId)].filter(Boolean);
+    say(w.length ? "Achtung: " + w.join("; ") : `${courseLabel(c)} → ${DAYS[d]}, ${data.periods[p].label}. Stunde`, w.length ? "bad" : "ok");
+  } else return;
+  persist(); render();
+});
+
+$("#btnUndo").onclick = undo;
+document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key === "z" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); undo(); } });
+function undo() { const s = undoStack.pop(); if (!s) return say("Nichts zum Rückgängigmachen."); data = JSON.parse(s); persist(); renderAll(); say("Rückgängig gemacht.", "ok"); }
+
+viewMode.onchange = () => { viewEntity.value = ""; render(); };
+viewEntity.onchange = render;
+
+// ---------- Stammdaten ----------
+function renderData() {
+  const tOpts = sel => `<option value="">–</option>` + data.teachers.map(t => `<option value="${t.id}" ${t.id === sel ? "selected" : ""}>${esc(t.short)}</option>`).join("");
+  const rOpts = sel => `<option value="">–</option>` + data.rooms.map(r => `<option value="${r.id}" ${r.id === sel ? "selected" : ""}>${esc(r.name)}</option>`).join("");
+  const section = (title, key, head, rows, addLabel) => `
+    <div class="panel"><h2>${title} <span class="stat">(${data[key].length})</span></h2>
+      <table class="data"><tr>${head.map(h => `<th>${h}</th>`).join("")}<th></th></tr>${rows}</table>
+      <div class="row"><button data-add="${key}">+ ${addLabel}</button></div></div>`;
+  const inp = (key, id, field, val, type = "text") => `<input type="${type}" data-key="${key}" data-id="${id}" data-field="${field}" value="${esc(val)}">`;
+  const del = (key, id) => `<td><button class="del" data-del="${key}" data-id="${id}" title="Löschen">✕</button></td>`;
+
+  $("#dataGrid").innerHTML =
+    section("Kurse", "courses", ["Fach", "Lehrkraft", "Klassen", "Std.", "Wunschraum"], data.courses.map(c => `<tr>
+      <td>${inp("courses", c.id, "subject", c.subject)}</td>
+      <td><select data-key="courses" data-id="${c.id}" data-field="teacherId">${tOpts(c.teacherId)}</select></td>
+      <td>${inp("courses", c.id, "classNames", c.classIds.map(id => klass(id)?.name).join(" "))}</td>
+      <td style="width:56px">${inp("courses", c.id, "hours", c.hours, "number")}</td>
+      <td><select data-key="courses" data-id="${c.id}" data-field="roomId">${rOpts(c.roomId)}</select></td>${del("courses", c.id)}</tr>`).join(""), "Kurs") +
+    section("Lehrkräfte", "teachers", ["Kürzel", "Name"], data.teachers.map(t => `<tr><td style="width:80px">${inp("teachers", t.id, "short", t.short)}</td><td>${inp("teachers", t.id, "name", t.name)}</td>${del("teachers", t.id)}</tr>`).join(""), "Lehrkraft") +
+    section("Klassen", "classes", ["Name", "Schüler"], data.classes.map(c => `<tr><td>${inp("classes", c.id, "name", c.name)}</td><td class="stat">${data.students.filter(s => s.classId === c.id).length}</td>${del("classes", c.id)}</tr>`).join(""), "Klasse") +
+    section("Räume", "rooms", ["Name", "Plätze"], data.rooms.map(r => `<tr><td>${inp("rooms", r.id, "name", r.name)}</td><td style="width:80px">${inp("rooms", r.id, "seats", r.seats, "number")}</td>${del("rooms", r.id)}</tr>`).join(""), "Raum") +
+    section("Zeitraster", "periods", ["Stunde", "Beginn", "Ende"], data.periods.map((p, i) => `<tr><td>${inp("periods", i, "label", p.label)}</td><td>${inp("periods", i, "from", p.from)}</td><td>${inp("periods", i, "to", p.to)}</td>${del("periods", i)}</tr>`).join(""), "Stunde") +
+    `<div class="panel"><h2>Schüler <span class="stat">(${data.students.length})</span></h2><p class="hint">Schüler werden über den Import-Reiter eingelesen und den Klassen zugeordnet. Sie werden für die Konfliktprüfung und die Raumgröße genutzt.</p></div>`;
+}
+
+$("#dataGrid").addEventListener("change", e => {
+  const el = e.target, key = el.dataset.key; if (!key) return;
+  snapshot();
+  const obj = key === "periods" ? data.periods[+el.dataset.id] : byId(data[key], el.dataset.id);
+  const f = el.dataset.field;
+  if (f === "classNames") obj.classIds = el.value.split(/[\s,/]+/).filter(Boolean).map(ensureClass);
+  else if (f === "hours" || f === "seats") obj[f] = Number(el.value) || 0;
+  else obj[f] = el.value;
+  persist(); renderData();
+});
+$("#dataGrid").addEventListener("click", e => {
+  const add = e.target.dataset.add, del = e.target.dataset.del;
+  if (add) {
+    snapshot();
+    const blank = { courses: { id: uid("k"), subject: "Neues Fach", teacherId: "", classIds: [], hours: 1, roomId: "" },
+      teachers: { id: uid("t"), short: "NEU", name: "" }, classes: { id: uid("c"), name: "Neue Klasse" },
+      rooms: { id: uid("r"), name: "Neuer Raum", seats: 30 }, periods: { label: String(data.periods.length + 1), from: "", to: "" } }[add];
+    data[add].push(blank); persist(); renderData();
+  }
+  if (del) {
+    const id = e.target.dataset.id;
+    if (!confirmDelete(del, id)) return;
+    snapshot();
+    if (del === "periods") { const i = +id; data.periods.splice(i, 1); data.lessons = data.lessons.filter(l => l.period !== i).map(l => ({ ...l, period: l.period > i ? l.period - 1 : l.period })); }
+    else {
+      data[del] = data[del].filter(x => x.id !== id);
+      if (del === "courses") data.lessons = data.lessons.filter(l => l.courseId !== id);
+      if (del === "rooms") { data.lessons.forEach(l => { if (l.roomId === id) l.roomId = ""; }); data.courses.forEach(c => { if (c.roomId === id) c.roomId = ""; }); }
+      if (del === "teachers") data.courses.forEach(c => { if (c.teacherId === id) c.teacherId = ""; });
+      if (del === "classes") { data.courses.forEach(c => c.classIds = c.classIds.filter(x => x !== id)); data.students = data.students.filter(s => s.classId !== id); }
+    }
+    persist(); renderData();
+  }
+});
+function confirmDelete(key, id) {
+  // Kein Browser-Dialog: Löschen erst beim zweiten Klick innerhalb von 3 Sekunden.
+  const k = key + id;
+  if (confirmDelete.pending === k) { confirmDelete.pending = null; return true; }
+  confirmDelete.pending = k;
+  const btn = document.querySelector(`[data-del="${key}"][data-id="${id}"]`);
+  if (btn) { btn.textContent = "Wirklich?"; btn.style.color = "var(--bad)"; }
+  setTimeout(() => { if (confirmDelete.pending === k) { confirmDelete.pending = null; renderData(); } }, 3000);
+  return false;
+}
+function ensureClass(name) {
+  let c = data.classes.find(c => c.name.toLowerCase() === name.toLowerCase());
+  if (!c) { c = { id: uid("c"), name }; data.classes.push(c); }
+  return c.id;
+}
+
+// ---------- Import ----------
+function parseCsv(text) {
+  const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) return [];
+  const sep = (lines[0].match(/;/g) || []).length >= (lines[0].match(/,/g) || []).length ? ";" : ",";
+  const split = line => { const out = []; let cur = "", q = false;
+    for (const ch of line) { if (ch === '"') q = !q; else if (ch === sep && !q) { out.push(cur.trim()); cur = ""; } else cur += ch; }
+    out.push(cur.trim()); return out; };
+  return lines.slice(1).map(split);
+}
+$("#impFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const buf = await f.arrayBuffer();
+  let txt = new TextDecoder("utf-8").decode(buf);
+  if (txt.includes("�")) txt = new TextDecoder("windows-1252").decode(buf); // Excel-CSV
+  $("#impText").value = txt;
+};
+$("#btnImport").onclick = () => {
+  const rows = parseCsv($("#impText").value), kind = $("#impKind").value;
+  if (!rows.length) return impMsg("Keine Zeilen gefunden (erste Zeile muss die Spaltennamen enthalten).", "bad");
+  snapshot();
+  let added = 0, updated = 0, skipped = [];
+  for (const r of rows) {
+    if (kind === "teachers") {
+      const [short, name = ""] = r; if (!short) continue;
+      const t = data.teachers.find(t => t.short.toLowerCase() === short.toLowerCase());
+      if (t) { t.name = name || t.name; updated++; } else { data.teachers.push({ id: uid("t"), short, name }); added++; }
+    } else if (kind === "classes") {
+      const [name] = r; if (!name) continue;
+      if (data.classes.some(c => c.name.toLowerCase() === name.toLowerCase())) updated++; else { ensureClass(name); added++; }
+    } else if (kind === "students") {
+      const [name, cls] = r; if (!name || !cls) continue;
+      const classId = ensureClass(cls);
+      const s = data.students.find(s => s.name === name);
+      if (s) { s.classId = classId; updated++; } else { data.students.push({ id: uid("s"), name, classId }); added++; }
+    } else if (kind === "rooms") {
+      const [name, seats] = r; if (!name) continue;
+      const x = data.rooms.find(x => x.name.toLowerCase() === name.toLowerCase());
+      if (x) { if (seats) x.seats = Number(seats) || x.seats; updated++; } else { data.rooms.push({ id: uid("r"), name, seats: Number(seats) || 0 }); added++; }
+    } else if (kind === "courses") {
+      const [subject, short, cls = "", hours = "1"] = r; if (!subject) continue;
+      const t = data.teachers.find(t => t.short.toLowerCase() === String(short).toLowerCase());
+      if (short && !t) skipped.push(short);
+      const classIds = cls.split(/[\s,/]+/).filter(Boolean).map(ensureClass);
+      const x = data.courses.find(c => c.subject === subject && c.teacherId === (t?.id || "") && c.classIds.join() === classIds.join());
+      if (x) { x.hours = Number(hours) || x.hours; updated++; }
+      else { data.courses.push({ id: uid("k"), subject, teacherId: t?.id || "", classIds, hours: Number(hours) || 1, roomId: "" }); added++; }
+    }
+  }
+  persist();
+  impMsg(`${added} neu, ${updated} aktualisiert.` + (skipped.length ? ` Unbekannte Kürzel: ${[...new Set(skipped)].join(", ")} (erst Lehrkräfte importieren).` : ""), skipped.length ? "bad" : "ok");
+};
+function impMsg(t, k) { const m = $("#impMsg"); m.textContent = t; m.className = "msg " + k; }
+
+// ---------- Datei öffnen / speichern ----------
+$("#btnSave").onclick = () => {
+  const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
+  const a = document.createElement("a");
+  const d = new Date(), pad = n => String(n).padStart(2, "0");
+  a.href = URL.createObjectURL(blob);
+  a.download = `stundenplan-daten-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+  dirty = false; persist(false);
+};
+$("#btnOpen").onclick = () => $("#fileOpen").click();
+$("#fileOpen").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!d.courses || !d.lessons) throw new Error("keine Stundenplan-Datei");
+    snapshot(); data = d; dirty = false; persist(false); renderAll();
+    say(`${f.name} geladen.`, "ok");
+  } catch (err) { say("Datei konnte nicht gelesen werden: " + err.message, "bad"); }
+  e.target.value = "";
+};
+$("#btnPrint").onclick = () => window.print();
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+// ---------- Tabs ----------
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x === b));
+  ["plan", "data", "import"].forEach(t => $("#tab-" + t).hidden = t !== b.dataset.tab);
+  renderAll();
+});
+function renderAll() { render(); renderData(); }
+
+persist(false);
+renderAll();
+})();
+</script>
+</body>
+</html>
