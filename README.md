@@ -12,6 +12,7 @@ Ein Stundenplan-Werkzeug mit Drag & Drop, das als **einzelne HTML-Datei** läuft
    - Konflikte werden über die echten Uhrzeiten geprüft, auch zwischen Abteilungen. Wer in beiden Abteilungen unterrichtet, kann also nicht doppelt verplant werden.
    - Raumkarten auf eine Stunde ziehen, um den Raum zu ändern.
    - Stunden zurück in „Offene Stunden“ ziehen, um sie zu entfernen. Strg+Z macht rückgängig.
+   - **Schienen** (Stammdaten → Schienen): Kurse, die gleichzeitig stattfinden, z. B. alle WPU-Kurse eines Jahrgangs. Die Schiene hat eine eigene Stundenzahl; jeder Kurs gibt so viele Stunden ab. Hat ein Kurs mehr Stunden (WPU Französisch 4 statt 3), bleibt der Rest als einzelne Karte. Im Plan erscheint eine gemeinsame Karte mit dem Symbol ≡.
    - **Sonstige Veranstaltung** (links unten): Kategorie wählen (z. B. Klassenkonferenz, Ausflug, Workshop), optional einen Titel, freie Uhrzeit, beteiligte Lehrkräfte, Klassen und Raum. Die Veranstaltung blockiert diese Zeit und wird bei Konflikten berücksichtigt. Zum Ändern im Plan anklicken.
 5. **Speichern** lädt eine Datei `stundenplan-daten-JJJJ-MM-TT.json` herunter. Diese Datei in IServ (Dateien, z. B. Gruppenordner der Stundenplaner) ablegen und beim nächsten Mal mit **Datei öffnen** laden.
 

@@ -49,6 +49,21 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
   msg = await dragTo('#pool .card:has-text("Englisch")', 2, "8");
   check(msg.includes("YIL hat 14:35–15:05 schon Klassenkonferenz"), "Konflikt mit eigenem Eintrag nicht erkannt: " + msg);
 
+  // 3b) Schienen: WPU 7/8 mit 3 Stunden, WPU Französisch hat 4 -> 1 Stunde einzeln
+  check(await p.locator('#pool .bandcard:has-text("WPU 7/8")').count() === 1, "Schienenkarte fehlt");
+  check((await p.textContent('#pool .card:not(.bandcard):has-text("WPU Französisch")')).includes("1 offen"), "Französisch sollte 1 einzelne Stunde haben");
+  check(await p.locator('#pool .card:not(.bandcard):has-text("WPU Spanisch")').count() === 0, "Spanisch sollte vollständig in der Schiene sein");
+  msg = await dragTo('#pool .bandcard', 3, "3");
+  check(msg.includes("Schiene WPU 7/8 → Donnerstag"), "Schiene nicht gesteckt: " + msg);
+  check(await p.locator('#cal .bandcard').count() === 1, "Schiene nicht im Plan");
+  msg = await dragTo('#pool .bandcard', 3, "3");
+  check(msg.includes("MÜL hat") && msg.includes("Schiene WPU 7/8"), "Doppelte Schiene nicht als Konflikt erkannt: " + msg);
+  await p.click("#btnUndo");
+  check((await p.textContent('#pool .bandcard')).includes("2 offen"), "Schiene sollte 2 offene Stunden haben");
+  await view("teacher", "MÜL – Frau Müller");
+  check(await p.locator('#cal .bandcard').count() === 1, "Schiene fehlt in der Ansicht der Lehrkraft");
+  await view("class", "7a");
+
   // 4) Neuen eigenen Eintrag anlegen
   await p.selectOption("#evCat", { label: "Fachkonferenz" });
   await p.fill("#evTitle", "Mathe");
