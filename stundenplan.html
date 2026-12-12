@@ -156,8 +156,20 @@
           <select id="viewEntity"></select>
           <label id="viewDeptWrap">Raster im Hintergrund <select id="viewDept"></select></label>
           <span class="spacer"></span>
+          <button id="btnOptimize" class="admin-only primary" title="Stundenplan automatisch stecken lassen">Automatisch planen</button>
           <button id="btnUndo" title="Letzte Änderung rückgängig (Strg+Z)">Rückgängig</button>
           <span id="progress" class="stat"></span>
+        </div>
+        <div id="optPanel" class="panel no-print admin-only" hidden style="margin-bottom:12px">
+          <h2>Automatisch planen</h2>
+          <p class="hint">Steckt offene Stunden unter Beachtung von Doppelbelegungen, Sperrzeiten, Schienen und Regeln. Fixierte Stunden (Klick auf eine Stunde im Plan, Symbol 🔒) bleiben unverändert. Das Ergebnis ist ein Vorschlag: „Rückgängig“ stellt den vorherigen Stand wieder her.</p>
+          <div class="row">
+            <select id="optMode"><option value="open">Nur offene Stunden stecken</option><option value="rebuild">Alles neu planen (außer fixierte)</option></select>
+            <label class="stat">Verbessern für <select id="optSeconds"><option value="5">5 s</option><option value="20" selected>20 s</option><option value="60">60 s</option><option value="180">3 min</option></select></label>
+            <button class="primary" id="optStart">Start</button><button id="optStop" hidden>Abbrechen</button>
+            <span id="optProgress" class="stat"></span>
+          </div>
+          <div id="optReport" style="margin-top:8px;font-size:13px"></div>
         </div>
         <h2 id="printTitle" style="margin:0 0 8px;font-size:16px"></h2>
         <div id="cal"></div>
@@ -464,7 +476,7 @@ function cardHtml(c, l, style = "") {
   const extra = l ? "" : ` <span class="meta">(${individualOpen(c)} offen · ${esc(courseDept(c)?.name || "")})</span>`;
   return `<div class="card ${l ? "lessoncard" : ""} ${warnClass(warn)}" draggable="true" style="background:${colorOf(c)};${style}"
       data-course="${c.id}" ${l ? `data-lesson="${l.id}"` : ""} title="${esc([courseLabel(c), meta, ...warn].join("\n"))}">
-      <b>${warnIcon(warn)}${esc(courseLabel(c))}</b>${extra}<div class="meta">${esc(meta)}</div>
+      <b>${l?.pinned ? "🔒 " : ""}${warnIcon(warn)}${esc(courseLabel(c))}</b>${extra}<div class="meta">${esc(meta)}</div>
     </div>`;
 }
 
@@ -479,7 +491,7 @@ function bandCardHtml(b, lessons, style = "") {
   const head = lessons ? `${s ? s.from + "–" + s.to : ""}` : `(${bandOpen(b)} offen)`;
   return `<div class="card bandcard ${lessons ? "lessoncard" : ""} ${warnClass(warn)}" draggable="true" style="${style}"
       ${lessons ? `data-group="${lessons[0].bandLessonId}"` : `data-band="${b.id}"`} title="${esc(["Schiene " + b.name, ...(lessons || b.members.map(id => ({ courseId: id, roomId: course(id)?.roomId }))).map(l => course(l.courseId) ? `${courseLabel(course(l.courseId))}: ${teacher(course(l.courseId).teacherId)?.name || "?"}, Raum ${room(l.roomId)?.name || "–"}` : ""), ...warn].join("\n"))}">
-      <b>${warnIcon(warn)}<span class="sym">≡</span> ${esc(b.name)}</b> <span class="meta">${esc(head)}</span><div class="meta">${esc(rows.join(" | "))}</div>
+      <b>${lessons?.[0]?.pinned ? "🔒 " : ""}${warnIcon(warn)}<span class="sym">≡</span> ${esc(b.name)}</b> <span class="meta">${esc(head)}</span><div class="meta">${esc(rows.join(" | "))}</div>
     </div>`;
 }
 
@@ -1322,6 +1334,160 @@ $("#btnAddRule").onclick = () => {
   data.rules.push({ id: uid("q"), scope: [{ kind: "subject", value: "" }], type: "window", params: structuredClone(RULE_TYPES.window.def), hard: false, weight: 5 });
   persist(); renderRules();
 };
+
+// ---------- Automatische Planung ----------
+// Zwei Schritte: 1) schwierigste Einheiten zuerst auf den jeweils günstigsten Platz stecken,
+// 2) danach Einheiten verschieben, solange die Strafpunkte sinken. Fixierte Stunden bleiben, wo sie sind.
+const HARD = 1000, SOFT_BLOCK = 5, SOFT_ROOM = 3;
+let optRunning = false, optCancel = false;
+
+function unitsFromPlan() {
+  // Bereits gesteckte, nicht fixierte Einheiten (Einzelstunde oder Schienenstunde)
+  const units = [], seen = new Set();
+  for (const l of data.lessons) {
+    if (l.pinned || !slotOf(l)) continue;
+    if (l.bandLessonId) {
+      if (seen.has(l.bandLessonId)) continue; seen.add(l.bandLessonId);
+      const ls = groupLessons(l.bandLessonId);
+      if (ls.some(x => x.pinned)) continue;
+      units.push({ band: band(l.bandId), lessons: ls });
+    } else units.push({ course: course(l.courseId), lessons: [l] });
+  }
+  return units.filter(u => u.band || u.course);
+}
+const unitCourses = u => u.band ? u.band.members.map(course).filter(Boolean) : [u.course];
+const unitName = u => u.band ? `Schiene ${u.band.name}` : courseLabel(u.course);
+function unitPositions(u) {
+  const d = courseDept(unitCourses(u)[0]), out = [];
+  if (!d) return out;
+  d.days.forEach((slots, di) => slots.forEach(s => { if (s.type === "lesson" && toMin(s.to) > toMin(s.from)) out.push({ day: di, deptId: d.id, slotId: s.id, f: toMin(s.from), t: toMin(s.to) }); }));
+  return out;
+}
+function relatedOf(u) {
+  const cs = unitCourses(u);
+  return { classes: new Set(cs.flatMap(c => c.classIds)), teachers: new Set(cs.map(c => c.teacherId).filter(Boolean)) };
+}
+// Strafpunkte, die von der Lage dieser Einheit abhängen
+function localCost(u, rel, detail) {
+  let cost = 0, conf = 0; const msgs = [];
+  for (const l of u.lessons) {
+    const c = course(l.courseId), s = slotOf(l); if (!c || !s) continue;
+    const [f, t] = span(s);
+    for (const w of conflicts(c, l.day, f, t, l.roomId, l.bandLessonId || l.id, l.bandLessonId)) { if (isSoft(w)) cost += SOFT_BLOCK; else { cost += HARD; conf++; if (detail) msgs.push(w); } }
+    if (roomWarning(c, l.roomId)) cost += SOFT_ROOM;
+  }
+  const P = placed().filter(x => x.c.classIds.some(id => rel.classes.has(id)) || rel.teachers.has(x.c.teacherId));
+  for (const v of evaluateRules(P)) { cost += v.rule.hard ? HARD : v.rule.weight; if (detail && v.rule.hard) msgs.push(v.msg); }
+  return detail ? { cost, conf, msgs } : cost;
+}
+function moveUnit(u, pos) {
+  const used = new Set();
+  for (const l of u.lessons) {
+    Object.assign(l, { day: pos.day, deptId: pos.deptId, slotId: pos.slotId });
+    const c = course(l.courseId);
+    l.roomId = freeRoom(c, pos.day, pos.f, pos.t, l.bandLessonId || l.id, used); used.add(l.roomId);
+  }
+}
+function newUnit(kind, obj) {
+  // Legt die Stunden einer neuen Einheit an (noch ohne gültige Lage)
+  if (kind === "band") {
+    const g = uid("b");
+    return { band: obj, lessons: obj.members.map(course).filter(Boolean).map(c => ({ id: uid("l"), courseId: c.id, day: 0, deptId: "", slotId: "", roomId: "", bandId: obj.id, bandLessonId: g })) };
+  }
+  return { course: obj, lessons: [{ id: uid("l"), courseId: obj.id, day: 0, deptId: "", slotId: "", roomId: "" }] };
+}
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+async function runOptimizer({ rebuild, seconds }) {
+  optRunning = true; optCancel = false;
+  snapshot();
+  if (rebuild) data.lessons = data.lessons.filter(l => l.pinned || (l.bandLessonId && groupLessons(l.bandLessonId).some(x => x.pinned)));
+  const progress = t => { $("#optProgress").textContent = t; };
+  // Offene Einheiten sammeln
+  const todo = [];
+  for (const b of data.bands) for (let i = 0; i < bandOpen(b); i++) todo.push(newUnit("band", b));
+  for (const c of data.courses) for (let i = 0; i < individualOpen(c); i++) todo.push(newUnit("course", c));
+  // Schwierige zuerst: Schienen, dann Lehrkräfte mit vielen Sperrzeiten, dann Kurse mit vielen Stunden
+  const difficulty = u => (u.band ? 1000 : 0) + unitCourses(u).reduce((n, c) => n + (teacher(c.teacherId)?.blocks?.length || 0) * 20 + c.hours, 0);
+  todo.sort((a, b) => difficulty(b) - difficulty(a));
+  const unplaced = [];
+  let i = 0;
+  for (const u of todo) {
+    if (optCancel) break;
+    const rel = relatedOf(u), positions = unitPositions(u);
+    data.lessons.push(...u.lessons);
+    let best = null, bestCost = Infinity, bestConf = Infinity;
+    for (const pos of positions.sort(() => Math.random() - 0.5)) {
+      moveUnit(u, pos);
+      const r = localCost(u, rel, true);
+      if (r.conf < bestConf || (r.conf === bestConf && r.cost < bestCost)) { bestCost = r.cost; bestConf = r.conf; best = pos; }
+    }
+    if (best) moveUnit(u, best);
+    if (!best || bestConf > 0) {
+      const why = best ? localCost(u, rel, true).msgs[0] : "kein Zeitraster für diese Abteilung";
+      data.lessons = data.lessons.filter(l => !u.lessons.includes(l));
+      unplaced.push(`${unitName(u)}: ${why || "kein freier Platz"}`);
+    }
+    if (++i % 5 === 0) { progress(`Stecken: ${i} von ${todo.length}`); await tick(); }
+  }
+  // Verbessern durch Verschieben
+  const units = unitsFromPlan(), end = Date.now() + seconds * 1000;
+  let moves = 0, improved = 0;
+  while (!optCancel && units.length && Date.now() < end) {
+    for (let k = 0; k < 20; k++) {
+      const u = units[Math.floor(Math.random() * units.length)];
+      const save = x => x.lessons.map(l => ({ l, day: l.day, deptId: l.deptId, slotId: l.slotId, roomId: l.roomId }));
+      const restore = st => st.forEach(o => Object.assign(o.l, { day: o.day, deptId: o.deptId, slotId: o.slotId, roomId: o.roomId }));
+      const posOf = x => { const l = x.lessons[0], sl = slotOf(l); return { day: l.day, deptId: l.deptId, slotId: l.slotId, f: toMin(sl.from), t: toMin(sl.to) }; };
+      // Zufällig: Einheit verschieben oder mit einer anderen derselben Abteilung tauschen
+      const v = Math.random() < 0.5 ? units[Math.floor(Math.random() * units.length)] : null;
+      if (v && (v === u || v.lessons[0].deptId !== u.lessons[0].deptId)) continue;
+      const ru = relatedOf(u), rv = v && relatedOf(v);
+      const rel = v ? { classes: new Set([...ru.classes, ...rv.classes]), teachers: new Set([...ru.teachers, ...rv.teachers]) } : ru;
+      const cost = () => localCost(u, rel) + (v ? localCost(v, rel) : 0);
+      const before = cost(), su = save(u), sv = v && save(v);
+      if (v) { const pu = posOf(u), pv = posOf(v); moveUnit(u, pv); moveUnit(v, pu); }
+      else { const ps = unitPositions(u); if (!ps.length) continue; moveUnit(u, ps[Math.floor(Math.random() * ps.length)]); }
+      moves++;
+      const after = cost();
+      if (after < before) improved++;
+      else if (after > before) { restore(su); if (sv) restore(sv); }
+    }
+    progress(`Verbessern: ${improved} Verbesserungen, noch ${Math.max(0, Math.ceil((end - Date.now()) / 1000))} s`);
+    await tick();
+  }
+  optRunning = false;
+  persist(); render();
+  // Bericht
+  const viol = evaluateRules();
+  const hardConf = data.lessons.filter(l => lessonWarnings(l).some(w => !isSoft(w))).length;
+  const soft = viol.filter(v => !v.rule.hard);
+  $("#optReport").innerHTML = `<b>${optCancel ? "Abgebrochen." : "Fertig."}</b> ${data.lessons.length} Stunden im Plan, ${improved} Verbesserungen bei ${moves} Versuchen.
+    ${unplaced.length ? `<div class="msg bad">Nicht steckbar (${unplaced.length}):<br>${unplaced.slice(0, 20).map(esc).join("<br>")}</div>` : `<div class="msg ok">Alle offenen Stunden wurden gesteckt.</div>`}
+    ${hardConf ? `<div class="msg bad">${hardConf} Stunden mit Muss-Verstoß (rot markiert).</div>` : ""}
+    ${viol.some(v => v.rule.hard) ? `<details class="msg bad"><summary>${viol.filter(v => v.rule.hard).length} Muss-Regeln verletzt</summary>${viol.filter(v => v.rule.hard).slice(0, 20).map(v => esc(v.msg)).join("<br>")}</details>` : ""}
+    ${soft.length ? `<details class="hint"><summary>${soft.length} Soll-Verstöße</summary>${soft.slice(0, 40).map(v => esc(v.msg)).join("<br>")}</details>` : `<div class="msg ok">Keine Soll-Verstöße.</div>`}
+    <div class="hint">Gefällt der Vorschlag nicht: „Rückgängig“ stellt den Stand vor der Planung wieder her.</div>`;
+  progress("");
+  $("#optStart").disabled = false; $("#optStop").hidden = true;
+}
+$("#btnOptimize").onclick = () => { $("#optPanel").hidden = !$("#optPanel").hidden; };
+$("#optStart").onclick = () => {
+  if (optRunning) return;
+  $("#optStart").disabled = true; $("#optStop").hidden = false; $("#optReport").innerHTML = "";
+  runOptimizer({ rebuild: $("#optMode").value === "rebuild", seconds: +$("#optSeconds").value });
+};
+$("#optStop").onclick = () => { optCancel = true; };
+
+// Fixieren per Klick auf eine gesteckte Stunde
+$("#cal").addEventListener("click", e => {
+  if (!isAdmin) return;
+  const card = e.target.closest(".card[data-lesson], .card[data-group]"); if (!card) return;
+  const ls = card.dataset.group ? groupLessons(card.dataset.group) : [byId(data.lessons, card.dataset.lesson)];
+  const pin = !ls[0].pinned;
+  snapshot(); ls.forEach(l => l.pinned = pin); persist(); render();
+  say(pin ? "Fixiert: Die automatische Planung lässt diese Stunde unverändert." : "Fixierung aufgehoben.", "ok");
+});
 
 // ---------- Rollen ----------
 // Ohne Admin-Passwort ist jeder Admin. Mit Passwort startet die Datei im normalen Modus.

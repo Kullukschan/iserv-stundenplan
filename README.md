@@ -37,6 +37,17 @@ Im Reiter **Regeln** lassen sich pädagogische Vorgaben eintragen. Jede Regel be
 
 Verstöße werden beim Stecken angezeigt (rot = Muss, gelb = Soll) und im Reiter Regeln je Regel gezählt.
 
+## Automatisch planen
+
+Im Reiter Planen öffnet **Automatisch planen** die Planung. Sie steckt zuerst die schwierigsten Stunden (Schienen, Lehrkräfte mit vielen Sperrzeiten) auf den jeweils günstigsten Platz und verschiebt oder tauscht danach Stunden, solange die Strafpunkte sinken.
+
+- Muss: Doppelbelegungen und Muss-Sperrzeiten werden nie erzeugt; Stunden ohne passenden Platz bleiben offen und stehen im Bericht. Muss-Regeln haben sehr hohes Gewicht.
+- Soll: Soll-Sperrzeiten und Soll-Regeln kosten Strafpunkte je nach Gewicht.
+- Ein Klick auf eine gesteckte Stunde fixiert sie (🔒); die Planung lässt sie unverändert.
+- „Rückgängig“ stellt den Stand vor der Planung wieder her.
+
+Das Verfahren findet gute, aber nicht garantiert die bestmöglichen Pläne. Test: 20 Klassen mit 560 Stunden in etwa 30 Sekunden.
+
 ## Rollen: Admin und normaler Modus
 
 - **Admin** pflegt alle Listen (Räume, Lehrkräfte, Schüler, Fächer, Kurse, Kategorien), die Zeitraster und plant die Stunden.

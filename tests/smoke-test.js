@@ -108,6 +108,18 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
   check(msg.includes("Achtung") && msg.includes("Zeitfensters") && !msg.includes("Wunsch: Sport 7a/8b"), "Muss-Regel nicht erkannt: " + msg);
   await p.click("#btnUndo");
 
+  // 3e) Automatische Planung: alle offenen Stunden stecken, Bericht prüfen, Rückgängig
+  await p.click("#btnOptimize");
+  await p.selectOption("#optSeconds", "5");
+  const t0 = Date.now();
+  await p.click("#optStart");
+  await p.waitForFunction(() => document.querySelector("#optReport").textContent.includes("Fertig"), null, { timeout: 60000 });
+  const report = await p.textContent("#optReport");
+  console.log("Optimierung:", Math.round((Date.now() - t0) / 1000) + " s,", (await p.textContent("#progress")), "|", report.replace(/\s+/g, " ").slice(0, 300));
+  check(!report.includes("Muss-Verstoß"), "Automatische Planung erzeugt Muss-Verstöße: " + report);
+  await p.click("#btnUndo");
+  await p.click("#btnOptimize");
+
   // 4) Neuen eigenen Eintrag anlegen
   await p.selectOption("#evCat", { label: "Fachkonferenz" });
   await p.fill("#evTitle", "Mathe");
