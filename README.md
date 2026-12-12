@@ -19,6 +19,15 @@ Ein Stundenplan-Werkzeug mit Drag & Drop, das als **einzelne HTML-Datei** läuft
 
 Der Browser merkt sich den letzten Stand zusätzlich lokal. Die gespeicherte Datei ist aber der verbindliche Stand.
 
+## Stundentafel
+
+Im Reiter **Stundentafel** stehen je Abteilung die Fächer untereinander und die Klassen nebeneinander, gruppiert nach Jahrgang. Zahlen lassen sich eintragen oder mit − und + ändern; die Spalte „alle“ setzt den Wert für den ganzen Jahrgang. Aus jeder Zelle mit Stunden entsteht automatisch ein Kurs.
+
+- **Vorlagen nach Berliner Stundentafel:** Grundschule 1–6 nach Anlage 1 der Grundschulverordnung in der Fassung vom 23.01.2025 ([Verordnung](https://www.parlament-berlin.de/ados/19/IIIPlen/vorgang/verordnungen/vo19-243.pdf)); Integrierte Sekundarschule / Gemeinschaftsschule 7–10 nach der Stundentafel der Senatsverwaltung, Stand 02/2010 ([PDF](https://www.berlin.de/sen/bildung/schule/bildungswege/integrierte-sekundarschule/fachinfo/stundentafel_02_2010.pdf)). Die Sek-I-Werte bitte mit der aktuellen Sek I-VO abgleichen.
+- **„über Schienen“:** Fächer wie WPU erzeugen keine Klassenkurse; ihre Stunden kommen über Schienen.
+- **Schiene aus Zellen:** Zellen anklicken (blau), dann „Schiene erstellen“. Mit „zusätzliche Mischgruppe“ entsteht ein weiterer, klassenübergreifender Kurs („aus zwei mach drei“, z. B. Bio 7/1, Bio 7/3 und eine gemischte Gruppe gleichzeitig).
+- **WPU-Schienen erzeugen:** Jahrgang, Schülerzahl, Kursgröße (z. B. 17), Stunden je Kurs und WPUs je Schüler angeben. Beispiel fünfzügig, 130 Schüler: Jahrgang 7/8 eine Schiene mit 8 Kursen à 3 Stunden; Jahrgang 9/10 zwei Schienen mit je 8 Kursen à 2 Stunden.
+
 ## Regeln für die Planung
 
 Im Reiter **Regeln** lassen sich pädagogische Vorgaben eintragen. Jede Regel besteht aus **Wer** (Fach, Kurs, Schiene, Klasse, Jahrgang, Abteilung, Lehrkraft oder Raum, auch kombiniert), **Was** und **Wie stark** (Muss oder Soll mit Gewicht 1–10).

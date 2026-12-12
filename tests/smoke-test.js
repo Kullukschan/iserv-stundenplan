@@ -120,6 +120,40 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
   await p.click("#btnUndo");
   await p.click("#btnOptimize");
 
+  // 3f) Stundentafel: Vorlage übernehmen, +/−, Jahrgangswert, Schiene aus Zellen, WPU-Knopf
+  await p.click("[data-tab=tafel]");
+  await p.selectOption("#tafelDept", { label: "Grundstufe" });
+  await p.selectOption("#tafelPreset", "grund");
+  await p.click("#btnTafelPreset");
+  check(await p.locator('#tafelTable input[data-tc]:not([data-tc^="grade"])[data-ts="Deutsch"]').first().inputValue() === "8", "Grundschul-Vorlage: Deutsch Klasse 3 sollte 8 sein");
+  await p.selectOption("#tafelDept", { label: "Sekundarstufe" });
+  await p.selectOption("#tafelPreset", "sek");
+  await p.click("#btnTafelPreset");
+  const sums = await p.locator("#tafelTable tr.sum b").allTextContents();
+  check(sums.every(x => x === "31"), "Summe ISS 7/8 sollte 31 sein: " + sums);
+  const c7 = await p.evaluate(() => JSON.parse(localStorage.getItem("stundenplaner-v1")).classes.find(c => c.name === "7a").id);
+  await p.click(`button[data-tpm="1"][data-tc="${c7}"][data-ts="Deutsch"]`);
+  await p.waitForTimeout(50);
+  check(await p.locator(`input[data-tc="${c7}"][data-ts="Deutsch"]`).inputValue() === "5", "Plus-Knopf wirkt nicht");
+  check(await p.locator(`input[data-tc="grade:7"][data-ts="Deutsch"]`).inputValue() === "5", "Jahrgangswert nicht aktualisiert");
+  await p.locator(`input[data-tc="grade:8"][data-ts="Ethik"]`).fill("1");
+  await p.locator(`input[data-tc="grade:8"][data-ts="Ethik"]`).dispatchEvent("change");
+  await p.waitForTimeout(50);
+  const c8 = await p.evaluate(() => JSON.parse(localStorage.getItem("stundenplaner-v1")).classes.find(c => c.name === "8b").id);
+  check(await p.locator(`input[data-tc="${c8}"][data-ts="Ethik"]`).inputValue() === "1", "Jahrgangswert nicht auf Klassen übertragen");
+  await p.locator(`td.tc[data-tsel="${c7}|Naturwissenschaften"]`).click({ position: { x: 3, y: 3 } });
+  await p.locator(`td.tc[data-tsel="${c8}|Naturwissenschaften"]`).click({ position: { x: 3, y: 3 } });
+  await p.check("#tafelMixed");
+  await p.click("#btnTafelBand");
+  check((await p.textContent("#tafelMsg")).includes("mit 3 Kursen und 3 Stunde(n)"), "Schiene aus Zellen fehlgeschlagen: " + await p.textContent("#tafelMsg"));
+  check(await p.locator(`td.tc[data-tsel="${c7}|Naturwissenschaften"] .bandsym`).count() === 1, "Schienensymbol in der Tafel fehlt");
+  await p.selectOption("#wpuGrade", "7");
+  await p.fill("#wpuStudents", "26");
+  await p.click("#btnWpu");
+  check((await p.textContent("#tafelMsg")).includes("WPU 7 angelegt: je 2 Kurse à 3 Stunden"), "WPU-Knopf: " + await p.textContent("#tafelMsg"));
+  await p.click("[data-tab=plan]");
+  await view("class", "7a");
+
   // 4) Neuen eigenen Eintrag anlegen
   await p.selectOption("#evCat", { label: "Fachkonferenz" });
   await p.fill("#evTitle", "Mathe");

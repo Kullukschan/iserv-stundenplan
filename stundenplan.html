@@ -90,6 +90,20 @@
   .badge.admin { background: #ffe9c2; color: #7a4b00; }
   .badge.user { background: #e6edf7; color: #2c4a74; }
   .banner { background: #fff6e0; border: 1px solid #f0d49a; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 13px; }
+  .tafelwrap { overflow-x: auto; }
+  table.tafel { border-collapse: collapse; font-size: 12px; background: #fff; }
+  table.tafel th, table.tafel td { border: 1px solid var(--line); padding: 3px; text-align: center; vertical-align: top; }
+  table.tafel th.grade { background: #e6edf7; font-size: 14px; padding: 6px; }
+  table.tafel .gall { background: #f3f6fb; }
+  table.tafel td.subj, table.tafel th.subj { text-align: left; min-width: 170px; position: sticky; left: 0; background: #fff; z-index: 1; }
+  table.tafel td.subj label { display: block; }
+  table.tafel td.tc { cursor: pointer; }
+  table.tafel td.tc.selected { background: #dbe8ff; outline: 2px solid var(--accent); outline-offset: -2px; }
+  table.tafel tr.sum td { background: #f6f7f9; }
+  .tcell { display: flex; align-items: center; justify-content: center; gap: 1px; }
+  .tcell input { width: 38px; text-align: center; padding: 2px; border: 1px solid var(--line); border-radius: 4px; }
+  .tcell .pm { padding: 0 5px; font-size: 12px; line-height: 18px; border-radius: 4px; }
+  .bandsym { font-size: 10.5px; }
   @media print {
     header, .no-print, .layout > .panel:first-child { display: none !important; }
     .layout { display: block; } body { background: #fff; }
@@ -104,6 +118,7 @@
     <button data-tab="plan" class="active">Planen</button>
     <button data-tab="data" class="admin-only">Stammdaten</button>
     <button data-tab="raster" class="admin-only">Zeitraster</button>
+    <button data-tab="tafel" class="admin-only">Stundentafel</button>
     <button data-tab="rules" class="admin-only">Regeln</button>
     <button data-tab="import" class="admin-only">Import</button>
   </div>
@@ -194,6 +209,41 @@
       </div>
       <div class="rasters" id="rasters"></div>
       <div id="rasterMsg" class="msg"></div>
+    </div>
+  </section>
+
+  <!-- STUNDENTAFEL -->
+  <section id="tab-tafel" hidden>
+    <div class="panel" style="margin-bottom:12px">
+      <h2>Stundentafel</h2>
+      <p class="hint">Wochenstunden je Fach und Klasse. Zahlen direkt eintragen oder mit − und + ändern. Die Spalte „alle“ setzt den Wert für den ganzen Jahrgang. Aus jeder Zelle mit Stunden entsteht automatisch ein Kurs (Lehrkraft und Raum unter Stammdaten → Kurse). Zellen anklicken, um sie für eine Schiene auszuwählen.</p>
+      <div class="row">
+        <label>Abteilung <select id="tafelDept"></select></label>
+        <select id="tafelPreset"><option value="grund">Vorlage: Grundschule 1–6 (Berlin)</option><option value="sek">Vorlage: ISS/Gemeinschaftsschule 7–10 (Berlin)</option></select>
+        <button id="btnTafelPreset">Vorlage übernehmen</button>
+        <select id="tafelSubjAdd"></select>
+        <input type="text" id="tafelNewSubj" placeholder="Neues Fach" style="width:130px"><button id="btnTafelNewSubj">+ Fach</button>
+      </div>
+      <div class="tafelwrap" id="tafelTable" style="margin-top:10px"></div>
+      <div class="row" style="margin-top:10px">
+        <span id="tafelSelInfo" class="stat"></span>
+        <input type="text" id="tafelBandName" placeholder="Name der Schiene (optional)" style="width:200px">
+        <label class="stat"><input type="checkbox" id="tafelMixed"> zusätzliche Mischgruppe („aus zwei mach drei“)</label>
+        <button class="primary" id="btnTafelBand">Schiene erstellen</button>
+      </div>
+      <div id="tafelMsg" class="msg"></div>
+    </div>
+    <div class="panel">
+      <h2>WPU-Schienen erzeugen</h2>
+      <p class="hint">Legt für einen Jahrgang WPU-Kurse und Schienen an: Anzahl der Kurse = Schülerzahl ÷ Kursgröße (aufgerundet). Bei zwei WPUs je Schüler entstehen zwei Schienen.</p>
+      <div class="row">
+        <select id="wpuGrade"></select>
+        <label class="stat">Schüler <input type="number" id="wpuStudents" value="130" style="width:70px"></label>
+        <label class="stat">ca. je Kurs <input type="number" id="wpuSize" value="17" style="width:60px"></label>
+        <label class="stat">Stunden je Kurs <input type="number" id="wpuHours" value="3" style="width:60px"></label>
+        <label class="stat">WPUs je Schüler <input type="number" id="wpuPer" value="1" style="width:60px"></label>
+        <button class="primary" id="btnWpu">WPU-Schienen erzeugen</button>
+      </div>
     </div>
   </section>
 
@@ -306,6 +356,7 @@ function migrate(d) {
   d.events = d.events || [];
   d.bands = d.bands || [];
   d.rules = d.rules || [];
+  d.tafel = d.tafel || {};
   d.categories = d.categories || defaultCategories();
   d.subjects = d.subjects || [...new Set((d.courses || []).map(c => c.subject))].map(name => ({ id: uid("f"), short: name.slice(0, 3).toUpperCase(), name }));
   for (const ev of d.events) if (!("categoryId" in ev)) ev.categoryId = "";
@@ -342,7 +393,7 @@ const klass = id => byId(data.classes, id);
 const course = id => byId(data.courses, id);
 const dept = id => byId(data.departments, id);
 const colorOf = c => PALETTE[Math.abs([...c.subject].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7)) % PALETTE.length];
-const courseLabel = c => `${c.subject} ${c.classIds.map(id => klass(id)?.name || "?").join("/")}`;
+const courseLabel = c => c.title || `${c.subject} ${c.classIds.map(id => klass(id)?.name || "?").join("/")}`;
 const studentsOf = c => data.students.filter(s => c.classIds.includes(s.classId)).length;
 const planned = c => data.lessons.filter(l => l.courseId === c.id).length;
 // Schienen: Kurse, die gleichzeitig stattfinden. Jeder Kurs gibt band.hours seiner Stunden in die Schiene ab.
@@ -768,8 +819,9 @@ function renderData() {
   const del = (key, id) => `<td><button class="del" data-del="${key}" data-id="${id}" title="Löschen">✕</button></td>`;
 
   $("#dataGrid").innerHTML =
-    section("Kurse", "courses", ["Fach", "Lehrkraft", "Klassen", "Std.", "Wunschraum"], data.courses.map(c => `<tr>
+    section("Kurse", "courses", ["Fach", "Bezeichnung", "Lehrkraft", "Klassen", "Std.", "Wunschraum"], data.courses.map(c => `<tr>
       <td>${sel("courses", c.id, "subject", (data.subjects.some(f => f.name === c.subject) ? "" : `<option selected>${esc(c.subject)}</option>`) + data.subjects.map(f => `<option ${f.name === c.subject ? "selected" : ""}>${esc(f.name)}</option>`).join(""))}</td>
+      <td><input type="text" data-key="courses" data-id="${c.id}" data-field="title" value="${esc(c.title || "")}" placeholder="${esc(`${c.subject} ${c.classIds.map(id => klass(id)?.name || "?").join("/")}`)}"></td>
       <td>${sel("courses", c.id, "teacherId", opts(data.teachers, t => t.short, c.teacherId))}</td>
       <td>${inp("courses", c.id, "classNames", c.classIds.map(id => klass(id)?.name).join(" "))}</td>
       <td style="width:56px">${inp("courses", c.id, "hours", c.hours, "number")}</td>
@@ -1489,6 +1541,202 @@ $("#cal").addEventListener("click", e => {
   say(pin ? "Fixiert: Die automatische Planung lässt diese Stunde unverändert." : "Fixierung aufgehoben.", "ok");
 });
 
+// ---------- Stundentafel ----------
+// Vorlagen nach Berliner Stundentafel. Grundschule: Anlage 1 GsVO, Fassung vom 23.01.2025.
+// Sekundarstufe I: Stundentafel der Integrierten Sekundarschule (Senatsverwaltung, Stand 02/2010) – bitte mit der aktuellen Sek I-VO abgleichen.
+const TAFEL_PRESETS = {
+  grund: { label: "Grundschule (Klassen 1–6), Anlage 1 GsVO, Stand 2025", rows: [
+    ["Deutsch", [7, 8, 8, 8, 5, 5]], ["Mathematik", [5, 5, 5, 5, 5, 5]], ["Sachunterricht", [2, 2, 3, 5, 0, 0]],
+    ["Englisch", [0, 0, 2, 3, 4, 5]], ["Naturwissenschaften", [0, 0, 0, 0, 4, 4]], ["Gesellschaftswissenschaften", [0, 0, 0, 0, 3, 3]],
+    ["Kunst", [2, 2, 2, 2, 2, 2]], ["Musik", [2, 2, 2, 2, 2, 2]], ["Sport", [3, 3, 3, 3, 3, 3]], ["Schwerpunktbildung", [0, 0, 0, 0, 2, 2]]
+  ], firstGrade: 1 },
+  sek: { label: "Integrierte Sekundarschule / Gemeinschaftsschule (Klassen 7–10), Stand 2010", rows: [
+    ["Deutsch", [4, 4, 4, 4]], ["Mathematik", [4, 4, 4, 4]], ["Englisch", [3, 3, 3, 3]], ["Naturwissenschaften", [3, 3, 5, 5]],
+    ["Gesellschaftswissenschaften", [2, 2, 2, 2]], ["Ethik", [2, 2, 2, 2]], ["Musik / Kunst", [2, 2, 2, 2]], ["Sport", [3, 3, 3, 3]],
+    ["WAT", [2, 2, 2, 2]], ["WPU", [3, 3, 2, 2], true], ["Profilstunden", [3, 3, 3, 3]]
+  ], firstGrade: 7 }
+};
+let tafelDept = "", tafelSel = new Set(); // Auswahl: "classId|Fach"
+const tafelHours = (clsId, subj) => data.tafel?.[clsId]?.[subj] ?? 0;
+function setTafel(clsId, subj, n) {
+  data.tafel = data.tafel || {};
+  (data.tafel[clsId] = data.tafel[clsId] || {})[subj] = Math.max(0, Math.min(40, Math.round(Number(n) || 0)));
+}
+function ensureSubject(name) {
+  if (!data.subjects.some(f => f.name === name)) data.subjects.push({ id: uid("f"), short: name.replace(/[^A-Za-zÄÖÜäöü]/g, "").slice(0, 3).toUpperCase(), name });
+}
+// Kurse der Klassen an die Stundentafel anpassen (ein Kurs je Klasse und Fach)
+function syncTafelCourses(d) {
+  const subs = d.tafel?.subjects || [];
+  for (const cls of data.classes.filter(c => c.departmentId === d.id)) for (const sub of subs) {
+    if (sub.viaBand) continue;
+    const n = tafelHours(cls.id, sub.name);
+    let c = data.courses.find(k => k.fromTafel && k.subject === sub.name && k.classIds.length === 1 && k.classIds[0] === cls.id);
+    if (!c && n > 0) {
+      // vorhandenen Einzelkurs übernehmen, sonst neu anlegen
+      c = data.courses.find(k => !k.fromTafel && !k.title && k.subject === sub.name && k.classIds.length === 1 && k.classIds[0] === cls.id);
+      if (c) c.fromTafel = true;
+      else { ensureSubject(sub.name); c = { id: uid("k"), subject: sub.name, teacherId: "", classIds: [cls.id], hours: n, roomId: "", fromTafel: true }; data.courses.push(c); }
+    }
+    if (!c) continue;
+    if (n > 0) c.hours = n;
+    else {
+      data.courses = data.courses.filter(k => k !== c);
+      data.lessons = data.lessons.filter(l => l.courseId !== c.id);
+      data.bands.forEach(b => b.members = b.members.filter(x => x !== c.id));
+    }
+  }
+}
+const cellCourse = (clsId, subj) => data.courses.find(k => k.fromTafel && k.subject === subj && k.classIds.length === 1 && k.classIds[0] === clsId);
+
+function renderTafel() {
+  const sel = $("#tafelDept");
+  fillSelect(sel, data.departments.map(d => [d.id, d.name]));
+  if (tafelDept && byId(data.departments, tafelDept)) sel.value = tafelDept; else tafelDept = sel.value;
+  const d = dept(tafelDept); if (!d) return;
+  d.tafel = d.tafel || { subjects: [] };
+  const subs = d.tafel.subjects;
+  const classes = data.classes.filter(c => c.departmentId === d.id).sort((a, b) => (gradeOf(a) - gradeOf(b)) || a.name.localeCompare(b.name, "de"));
+  const grades = groupBy(classes, c => Number.isFinite(gradeOf(c)) ? gradeOf(c) : "?");
+  const gkeys = Object.keys(grades).sort((a, b) => a - b);
+  const cell = (clsId, subj, n) => `<div class="tcell"><button class="pm" data-tpm="-1" data-tc="${clsId}" data-ts="${esc(subj)}">−</button><input type="number" min="0" max="40" value="${n}" data-tc="${clsId}" data-ts="${esc(subj)}"><button class="pm" data-tpm="1" data-tc="${clsId}" data-ts="${esc(subj)}">+</button></div>`;
+  let h = `<table class="tafel"><thead><tr><th rowspan="2" class="subj">Fach</th>`;
+  for (const g of gkeys) h += `<th colspan="${grades[g].length + 1}" class="grade">Jahrgang ${esc(g)}</th>`;
+  h += `<th rowspan="2"></th></tr><tr>`;
+  for (const g of gkeys) h += `<th class="gall" title="Wert für alle Klassen des Jahrgangs">alle</th>` + grades[g].map(c => `<th>${esc(c.name)}</th>`).join("");
+  h += `</tr></thead><tbody>`;
+  subs.forEach((sub, si) => {
+    h += `<tr><td class="subj"><b>${esc(sub.name)}</b><label class="stat" title="Stunden werden über Schienen gesteckt (z. B. WPU), es entstehen keine Klassenkurse"><input type="checkbox" data-tvia="${si}" ${sub.viaBand ? "checked" : ""}> über Schienen</label></td>`;
+    for (const g of gkeys) {
+      const vals = grades[g].map(c => tafelHours(c.id, sub.name)), same = vals.every(v => v === vals[0]);
+      h += `<td class="gall">${cell("grade:" + g, sub.name, same ? vals[0] : "")}${same ? "" : `<div class="stat">gemischt</div>`}</td>`;
+      for (const c of grades[g]) {
+        const k = c.id + "|" + sub.name, kc = cellCourse(c.id, sub.name);
+        const bands = kc ? data.bands.filter(b => b.members.includes(kc.id)) : [];
+        h += `<td class="tc ${tafelSel.has(k) ? "selected" : ""}" data-tsel="${esc(k)}" title="Klicken zum Auswählen (für Schienen)">${cell(c.id, sub.name, tafelHours(c.id, sub.name))}${bands.map(b => `<div class="bandsym" title="Schiene ${esc(b.name)}">≡ ${esc(b.name)}</div>`).join("")}</td>`;
+      }
+    }
+    h += `<td><button class="del" data-tdel="${si}" title="Fach aus der Tafel entfernen">✕</button></td></tr>`;
+  });
+  h += `<tr class="sum"><td class="subj">Summe</td>`;
+  for (const g of gkeys) {
+    h += `<td class="gall"></td>` + grades[g].map(c => `<td><b>${subs.reduce((n, s) => n + tafelHours(c.id, s.name), 0)}</b></td>`).join("");
+  }
+  h += `<td></td></tr></tbody></table>`;
+  $("#tafelTable").innerHTML = classes.length ? h : `<p class="hint">Diese Abteilung hat noch keine Klassen.</p>`;
+  $("#tafelSubjAdd").innerHTML = `<option value="">Fach hinzufügen …</option>` + data.subjects.filter(f => !subs.some(s => s.name === f.name)).map(f => `<option>${esc(f.name)}</option>`).join("");
+  $("#tafelSelInfo").textContent = tafelSel.size ? `${tafelSel.size} Zellen ausgewählt` : "Zellen anklicken, um sie für eine Schiene auszuwählen.";
+  $("#btnTafelBand").disabled = tafelSel.size < 2 && !$("#tafelMixed").checked;
+  // WPU-Generator: Jahrgänge dieser Abteilung
+  fillSelect($("#wpuGrade"), gkeys.filter(g => g !== "?").map(g => [g, "Jahrgang " + g]));
+}
+function tafelChange(clsKey, subj, n) {
+  const d = dept(tafelDept);
+  snapshot();
+  if (clsKey.startsWith("grade:")) {
+    const g = +clsKey.slice(6);
+    data.classes.filter(c => c.departmentId === d.id && gradeOf(c) === g).forEach(c => setTafel(c.id, subj, n));
+  } else setTafel(clsKey, subj, n);
+  syncTafelCourses(d); persist(); setTimeout(renderTafel, 0); // nach dem Blur neu zeichnen
+}
+$("#tafelTable").addEventListener("change", e => {
+  const el = e.target;
+  if (el.dataset.tvia !== undefined) { const d = dept(tafelDept); snapshot(); d.tafel.subjects[+el.dataset.tvia].viaBand = el.checked; syncTafelCourses(d); persist(); return renderTafel(); }
+  if (el.dataset.tc && el.value !== "") tafelChange(el.dataset.tc, el.dataset.ts, el.value);
+});
+$("#tafelTable").addEventListener("click", e => {
+  const el = e.target;
+  if (el.dataset.tpm) {
+    const inp = el.parentElement.querySelector("input"), cur = inp.value === "" ? 0 : Number(inp.value);
+    return tafelChange(el.dataset.tc, el.dataset.ts, cur + Number(el.dataset.tpm));
+  }
+  if (el.dataset.tdel !== undefined) {
+    if (!confirmDelete(el)) return;
+    const d = dept(tafelDept), sub = d.tafel.subjects[+el.dataset.tdel];
+    snapshot();
+    data.classes.filter(c => c.departmentId === d.id).forEach(c => setTafel(c.id, sub.name, 0));
+    syncTafelCourses(d); d.tafel.subjects.splice(+el.dataset.tdel, 1); persist(); return renderTafel();
+  }
+  const td = el.closest("td.tc");
+  if (td && el.tagName !== "INPUT" && el.tagName !== "BUTTON") {
+    const k = td.dataset.tsel;
+    tafelSel.has(k) ? tafelSel.delete(k) : tafelSel.add(k);
+    renderTafel();
+  }
+});
+$("#tafelDept").onchange = e => { tafelDept = e.target.value; tafelSel.clear(); renderTafel(); };
+$("#tafelSubjAdd").onchange = e => {
+  if (!e.target.value) return;
+  const d = dept(tafelDept); snapshot(); d.tafel.subjects.push({ name: e.target.value, viaBand: false }); persist(); renderTafel();
+};
+$("#btnTafelNewSubj").onclick = () => {
+  const name = $("#tafelNewSubj").value.trim(); if (!name) return;
+  const d = dept(tafelDept); snapshot(); ensureSubject(name);
+  if (!d.tafel.subjects.some(s => s.name === name)) d.tafel.subjects.push({ name, viaBand: false });
+  $("#tafelNewSubj").value = ""; persist(); renderTafel();
+};
+$("#btnTafelPreset").onclick = () => {
+  const preset = TAFEL_PRESETS[$("#tafelPreset").value], d = dept(tafelDept); if (!preset || !d) return;
+  snapshot();
+  for (const [name, hrs, via] of preset.rows) {
+    ensureSubject(name);
+    if (!d.tafel.subjects.some(s => s.name === name)) d.tafel.subjects.push({ name, viaBand: !!via });
+    for (const c of data.classes.filter(c => c.departmentId === d.id)) {
+      const i = gradeOf(c) - preset.firstGrade;
+      if (i >= 0 && i < hrs.length) setTafel(c.id, name, hrs[i]);
+    }
+  }
+  syncTafelCourses(d); persist(); renderTafel();
+  $("#tafelMsg").textContent = `Vorlage „${preset.label}“ übernommen. Klassen außerhalb der Jahrgänge der Vorlage bleiben unverändert.`; $("#tafelMsg").className = "msg ok";
+};
+// Schiene aus ausgewählten Zellen; optional zusätzliche Mischgruppe („aus zwei mach drei“)
+$("#btnTafelBand").onclick = () => {
+  const d = dept(tafelDept);
+  const cells = [...tafelSel].map(k => { const [clsId, subj] = k.split("|"); return { clsId, subj, n: tafelHours(clsId, subj) }; }).filter(x => x.n > 0);
+  if (!cells.length) { $("#tafelMsg").textContent = "Bitte Zellen mit Stunden auswählen."; $("#tafelMsg").className = "msg bad"; return; }
+  snapshot(); syncTafelCourses(d);
+  const hours = Math.min(...cells.map(x => x.n));
+  const members = cells.map(x => cellCourse(x.clsId, x.subj)).filter(Boolean).map(c => c.id);
+  const subjects = [...new Set(cells.map(x => x.subj))], clsNames = [...new Set(cells.map(x => klass(x.clsId)?.name))];
+  if ($("#tafelMixed").checked) {
+    const mixed = { id: uid("k"), subject: subjects[0], title: `${subjects[0]} ${clsNames.join("+")} gemischt`, teacherId: "", classIds: [...new Set(cells.map(x => x.clsId))], hours, roomId: "" };
+    data.courses.push(mixed); members.push(mixed.id);
+  }
+  const name = $("#tafelBandName").value.trim() || `${subjects.join("/")} ${clsNames.join("+")}`;
+  data.bands.push({ id: uid("s"), name, hours, members });
+  tafelSel.clear(); $("#tafelBandName").value = ""; $("#tafelMixed").checked = false;
+  persist(); renderTafel();
+  $("#tafelMsg").textContent = `Schiene „${name}“ mit ${members.length} Kursen und ${hours} Stunde(n) angelegt. Lehrkräfte und Räume unter Stammdaten → Kurse eintragen.`; $("#tafelMsg").className = "msg ok";
+};
+$("#tafelMixed").onchange = () => renderTafel();
+// WPU-Schienen erzeugen
+$("#btnWpu").onclick = () => {
+  const g = +$("#wpuGrade").value, d = dept(tafelDept);
+  const classes = data.classes.filter(c => c.departmentId === d.id && gradeOf(c) === g);
+  if (!classes.length) return;
+  const students = +$("#wpuStudents").value || classes.length * 26, size = +$("#wpuSize").value || 17;
+  const hours = +$("#wpuHours").value || (g >= 9 ? 2 : 3), per = +$("#wpuPer").value || (g >= 9 ? 2 : 1);
+  const perBand = Math.ceil(students / size);
+  snapshot(); ensureSubject("WPU");
+  const letters = "ABCDEF", made = [];
+  for (let k = 0; k < per; k++) {
+    const bname = per > 1 ? `WPU ${g} ${letters[k]}` : `WPU ${g}`;
+    const members = [];
+    for (let i = 1; i <= perBand; i++) {
+      const c = { id: uid("k"), subject: "WPU", title: `${bname}-${i}`, teacherId: "", classIds: classes.map(c => c.id), hours, roomId: "" };
+      data.courses.push(c); members.push(c.id);
+    }
+    data.bands.push({ id: uid("s"), name: bname, hours, members }); made.push(bname);
+  }
+  persist(); renderTafel();
+  $("#tafelMsg").textContent = `${made.join(" und ")} angelegt: je ${perBand} Kurse à ${hours} Stunden (${students} Schüler, ca. ${size} je Kurs${per > 1 ? `, ${per} WPUs je Schüler` : ""}). Titel, Lehrkräfte und Räume unter Stammdaten → Kurse anpassen.`;
+  $("#tafelMsg").className = "msg ok";
+};
+$("#wpuGrade").onchange = () => {
+  const g = +$("#wpuGrade").value, n = data.classes.filter(c => c.departmentId === tafelDept && gradeOf(c) === g).length;
+  $("#wpuStudents").value = n * 26; $("#wpuHours").value = g >= 9 ? 2 : 3; $("#wpuPer").value = g >= 9 ? 2 : 1;
+};
+
 // ---------- Rollen ----------
 // Ohne Admin-Passwort ist jeder Admin. Mit Passwort startet die Datei im normalen Modus.
 let isAdmin = !data.adminHash;
@@ -1526,13 +1774,13 @@ $("#dataGrid").addEventListener("click", async e => {
 });
 
 // ---------- Reiter ----------
-const TABS = ["plan", "data", "raster", "rules", "import"];
+const TABS = ["plan", "data", "raster", "tafel", "rules", "import"];
 function showTab(name) {
   document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
   TABS.forEach(t => $("#tab-" + t).hidden = t !== name);
 }
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { showTab(b.dataset.tab); renderAll(); });
-function renderAll() { render(); renderData(); renderRaster(); renderRules(); fillEventForm(editingEvent && byId(data.events, editingEvent)); }
+function renderAll() { render(); renderData(); renderRaster(); renderTafel(); renderRules(); fillEventForm(editingEvent && byId(data.events, editingEvent)); }
 
 persist(false);
 renderRole();
