@@ -64,6 +64,28 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
   check(await p.locator('#cal .bandcard').count() === 1, "Schiene fehlt in der Ansicht der Lehrkraft");
   await view("class", "7a");
 
+  // 3c) Sperrzeiten: SCH freitags gesperrt (Muss), YIL montags vor 08:45 möglichst frei (Soll)
+  await view("class", "3a");
+  msg = await dragTo('#pool .card:has-text("Deutsch")', 4, "3");
+  check(msg.includes("SCH ist gesperrt"), "Muss-Sperrzeit nicht erkannt: " + msg);
+  check(await p.locator('#cal .card.has-warn:has-text("Deutsch")').count() === 1, "Gesperrte Stunde nicht rot markiert");
+  await p.click("#btnUndo");
+  await view("class", "7a");
+  check(await p.locator('#cal .blocked.soft').count() === 0, "Klasse 7a hat keine Sperrzeit");
+  msg = await dragTo('#pool .card:not(.bandcard):has-text("Englisch")', 0, "1");
+  check(msg.includes("Wunsch: YIL"), "Soll-Sperrzeit nicht erkannt: " + msg);
+  check(await p.locator('#cal .card.has-soft:has-text("Englisch")').count() === 1, "Soll-Verletzung nicht gelb markiert");
+  await p.click("#btnUndo");
+  await view("teacher", "SCH – Herr Schmidt");
+  check(await p.locator('.daybody[data-day="4"] .blocked').count() === 1, "Sperrzeit nicht im Plan der Lehrkraft sichtbar");
+  await p.click("[data-tab=data]");
+  await p.selectOption("#blkKind", "rooms");
+  await p.selectOption("#blkEntity", { label: "101" });
+  await p.click('[data-blkadd="day"]');
+  check(await p.locator('[data-blk="0"][data-bfield="from"]').inputValue() === "00:00", "Ganzer Tag nicht angelegt");
+  await p.click("[data-tab=plan]");
+  await view("class", "7a");
+
   // 4) Neuen eigenen Eintrag anlegen
   await p.selectOption("#evCat", { label: "Fachkonferenz" });
   await p.fill("#evTitle", "Mathe");

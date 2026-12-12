@@ -58,6 +58,11 @@
   .evform .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .card.room { background: #fff; border-style: dashed; }
   .card.has-warn { border: 2px solid var(--bad); }
+  .card.has-soft { border: 2px solid #e0a100; }
+  .zone.soft { background: rgba(224,161,0,.16); border-color: rgba(224,161,0,.6); }
+  .blocked { position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none; font-size: 10.5px; color: #8a2b2b; padding: 1px 4px;
+    background: repeating-linear-gradient(-45deg, rgba(214,69,69,.10), rgba(214,69,69,.10) 5px, rgba(214,69,69,.18) 5px, rgba(214,69,69,.18) 10px); }
+  .blocked.soft { color: #7a5a00; background: repeating-linear-gradient(-45deg, rgba(224,161,0,.08), rgba(224,161,0,.08) 5px, rgba(224,161,0,.16) 5px, rgba(224,161,0,.16) 10px); }
   .card .warn { color: var(--bad); font-weight: 600; }
   .pool { min-height: 80px; border: 1px dashed var(--line); border-radius: 6px; padding: 4px; }
   .pool.over { border-color: var(--accent); background: #eef4ff; }
@@ -256,6 +261,9 @@ function sampleData() {
     id: uid("k"), subject, teacherId: by(t, "short", ts), classIds: cls.map(n => by(c, "name", n)), hours,
     roomId: subject === "Sport" ? by(r, "name", "Turnhalle") : subject === "Biologie" ? by(r, "name", "Bio-Raum") : subject === "WPU Technik" ? by(r, "name", "Werkraum") : ""
   }));
+  t.find(x => x.short === "SCH").blocks = [{ day: 4, from: "00:00", to: "23:59", hard: true }];
+  t.find(x => x.short === "YIL").blocks = [{ day: 0, from: "07:00", to: "08:45", hard: false }];
+  r.find(x => x.name === "Turnhalle").blocks = [{ day: 1, from: "13:00", to: "18:00", hard: true }];
   const wpu = courses.filter(k => k.subject.startsWith("WPU")).map(k => k.id);
   return { version: 2, departments, teachers: t, classes: c, rooms: r,
     students: [{ id: uid("s"), name: "Beispiel Schülerin", classId: c[0].id }], courses, lessons: [],
@@ -345,6 +353,17 @@ function clashes(teacherIds, classIds, roomId, day, from, to, ignoreLessonId, ig
     if (shared.length) out.push(`Klasse ${shared.map(id => klass(id)?.name).join("/")} hat ${b.when} schon ${b.label}`);
     if (roomId && b.roomId === roomId) out.push(`Raum ${room(roomId)?.name} ist ${b.when} belegt (${b.label})`);
   }
+  out.push(...blockHits(teacherIds, classIds, roomId, day, from, to));
+  return out;
+}
+// Sperrzeiten von Lehrkräften, Klassen und Räumen (hard = Muss, sonst Soll)
+function blockHits(teacherIds, classIds, roomId, day, from, to) {
+  const out = [];
+  const check = (obj, who) => { for (const b of obj?.blocks || []) if (b.day === day && toMin(b.from) < to && from < toMin(b.to))
+    out.push(b.hard !== false ? `${who} ist gesperrt (${DAY_NAMES[day]} ${b.from}–${b.to})` : `Wunsch: ${who} möglichst frei (${DAY_NAMES[day]} ${b.from}–${b.to})`); };
+  teacherIds.forEach(id => check(teacher(id), teacher(id)?.short));
+  classIds.forEach(id => check(klass(id), "Klasse " + klass(id)?.name));
+  if (roomId) check(room(roomId), "Raum " + room(roomId)?.name);
   return out;
 }
 const conflicts = (c, day, from, to, roomId, ignoreLessonId, group) => clashes(c.teacherId ? [c.teacherId] : [], c.classIds, roomId, day, from, to, ignoreLessonId, null, group);
@@ -365,7 +384,7 @@ function roomWarning(c, roomId) {
 function freeRoom(c, day, from, to, ignoreLessonId, exclude = new Set()) {
   if (c.roomId) return c.roomId; // Wunschraum, ein Konflikt wird angezeigt
   const busy = new Set([...exclude, ...busyOn(day, ignoreLessonId).filter(b => b.f < to && from < b.t).map(b => b.roomId)]);
-  return data.rooms.find(r => !busy.has(r.id))?.id || "";
+  return data.rooms.find(r => !busy.has(r.id) && !blockHits([], [], r.id, day, from, to).some(w => !isSoft(w)))?.id || "";
 }
 
 // ---------- Planansicht ----------
@@ -397,8 +416,8 @@ function eventCardHtml(ev, style) {
   const warn = eventWarnings(ev);
   const who = [...ev.teacherIds.map(id => teacher(id)?.short), ...ev.classIds.map(id => klass(id)?.name)].filter(Boolean).join(", ");
   const meta = [who, ev.roomId ? room(ev.roomId)?.name : "", `${ev.from}–${ev.to}`].filter(Boolean).join(" · ");
-  return `<div class="card lessoncard eventcard ${warn.length ? "has-warn" : ""}" data-event="${ev.id}" style="${style}" title="${esc([eventLabel(ev), meta, ...warn, "Klicken zum Bearbeiten"].join("\n"))}">
-    <b>${warn.length ? "⚠ " : ""}${esc(eventLabel(ev))}</b><div class="meta">${esc(meta)}</div></div>`;
+  return `<div class="card lessoncard eventcard ${warnClass(warn)}" data-event="${ev.id}" style="${style}" title="${esc([eventLabel(ev), meta, ...warn, "Klicken zum Bearbeiten"].join("\n"))}">
+    <b>${warnIcon(warn)}${esc(eventLabel(ev))}</b><div class="meta">${esc(meta)}</div></div>`;
 }
 function backgroundDept() {
   if (viewMode.value === "class") return dept(klass(viewEntity.value)?.departmentId) || data.departments[0];
@@ -414,6 +433,10 @@ function timeRange() {
   return [Math.floor(lo / 30) * 30, Math.ceil(hi / 30) * 30];
 }
 
+// Warnungen mit "Wunsch:" stammen aus Soll-Sperrzeiten und werden gelb statt rot markiert.
+const isSoft = w => w.startsWith("Wunsch:");
+const warnClass = warn => warn.some(w => !isSoft(w)) ? "has-warn" : warn.length ? "has-soft" : "";
+const warnIcon = warn => warn.some(w => !isSoft(w)) ? "⚠ " : warn.length ? "◐ " : "";
 function cardHtml(c, l, style = "") {
   const t = teacher(c.teacherId);
   const rid = l ? l.roomId : c.roomId;
@@ -421,9 +444,9 @@ function cardHtml(c, l, style = "") {
   const s = l && slotOf(l);
   const meta = [t?.short, rid ? room(rid)?.name : (l ? "kein Raum" : ""), s ? `${s.from}–${s.to}` : ""].filter(Boolean).join(" · ");
   const extra = l ? "" : ` <span class="meta">(${individualOpen(c)} offen · ${esc(courseDept(c)?.name || "")})</span>`;
-  return `<div class="card ${l ? "lessoncard" : ""} ${warn.length ? "has-warn" : ""}" draggable="true" style="background:${colorOf(c)};${style}"
+  return `<div class="card ${l ? "lessoncard" : ""} ${warnClass(warn)}" draggable="true" style="background:${colorOf(c)};${style}"
       data-course="${c.id}" ${l ? `data-lesson="${l.id}"` : ""} title="${esc([courseLabel(c), meta, ...warn].join("\n"))}">
-      <b>${warn.length ? "⚠ " : ""}${esc(courseLabel(c))}</b>${extra}<div class="meta">${esc(meta)}</div>
+      <b>${warnIcon(warn)}${esc(courseLabel(c))}</b>${extra}<div class="meta">${esc(meta)}</div>
     </div>`;
 }
 
@@ -436,9 +459,9 @@ function bandCardHtml(b, lessons, style = "") {
     return `${short} ${teacher(c.teacherId)?.short || "?"} ${l.roomId ? room(l.roomId)?.name : (lessons ? "kein Raum" : "")}`.trim();
   }).filter(Boolean);
   const head = lessons ? `${s ? s.from + "–" + s.to : ""}` : `(${bandOpen(b)} offen)`;
-  return `<div class="card bandcard ${lessons ? "lessoncard" : ""} ${warn.length ? "has-warn" : ""}" draggable="true" style="${style}"
+  return `<div class="card bandcard ${lessons ? "lessoncard" : ""} ${warnClass(warn)}" draggable="true" style="${style}"
       ${lessons ? `data-group="${lessons[0].bandLessonId}"` : `data-band="${b.id}"`} title="${esc(["Schiene " + b.name, ...(lessons || b.members.map(id => ({ courseId: id, roomId: course(id)?.roomId }))).map(l => course(l.courseId) ? `${courseLabel(course(l.courseId))}: ${teacher(course(l.courseId).teacherId)?.name || "?"}, Raum ${room(l.roomId)?.name || "–"}` : ""), ...warn].join("\n"))}">
-      <b>${warn.length ? "⚠ " : ""}<span class="sym">≡</span> ${esc(b.name)}</b> <span class="meta">${esc(head)}</span><div class="meta">${esc(rows.join(" | "))}</div>
+      <b>${warnIcon(warn)}<span class="sym">≡</span> ${esc(b.name)}</b> <span class="meta">${esc(head)}</span><div class="meta">${esc(rows.join(" | "))}</div>
     </div>`;
 }
 
@@ -475,6 +498,11 @@ function render() {
     for (const s of bgDept?.days[di] || []) {
       const [f, t] = span(s); if (!(t > f)) continue;
       html += `<div class="bg ${s.type}" style="top:${y(f)}px;height:${(t - f) * PX}px">${s.type === "break" ? esc(s.label || "Pause") : esc(s.label) + "."} ${esc(s.from)}–${esc(s.to)}</div>`;
+    }
+    const viewObj = ({ class: klass, teacher, room })[viewMode.value](viewEntity.value);
+    for (const b of (viewObj?.blocks || []).filter(b => b.day === di)) {
+      const f = Math.max(lo, toMin(b.from)), t = Math.min(hi, toMin(b.to)); if (!(t > f)) continue;
+      html += `<div class="blocked ${b.hard === false ? "soft" : ""}" style="top:${y(f)}px;height:${(t - f) * PX}px">${b.hard === false ? "möglichst frei" : "gesperrt"} ${esc(b.from)}–${esc(b.to)}</div>`;
     }
     const items = data.lessons.filter(l => l.day === di && !l.bandLessonId).map(l => ({ l, c: course(l.courseId), s: slotOf(l) }))
       .filter(x => x.c && x.s && matchesView(x.c, x.l)).map(x => ({ ...x, f: toMin(x.s.from), t: toMin(x.s.to) }));
@@ -581,13 +609,14 @@ function showZones() {
       if (s.type !== "lesson") continue;
       const [f, t] = span(s); if (!(t > f)) continue;
       const used = new Set();
-      const bad = members.some(m => {
+      const msgs = members.flatMap(m => {
         const rid = m.roomId !== undefined ? m.roomId : freeRoom(m.c, di, f, t, ignore, used);
         used.add(rid);
-        return conflicts(m.c, di, f, t, rid, ignore).length > 0;
+        return conflicts(m.c, di, f, t, rid, ignore);
       });
       const z = document.createElement("div");
-      z.className = "zone " + (bad ? "bad" : "ok");
+      z.className = "zone " + (msgs.some(w => !isSoft(w)) ? "bad" : msgs.length ? "soft" : "ok");
+      z.title = msgs.join("\n");
       Object.assign(z.dataset, { day: di, dept: d.id, slot: s.id });
       z.style.top = y(f) + "px"; z.style.height = (t - f) * PX + "px";
       z.textContent = `${s.label}. ${s.from}`;
@@ -734,6 +763,7 @@ function renderData() {
     section("Fächer", "subjects", ["Kürzel", "Name"], data.subjects.map(f => `<tr><td style="width:80px">${inp("subjects", f.id, "short", f.short)}</td><td>${inp("subjects", f.id, "name", f.name)}</td>${del("subjects", f.id)}</tr>`).join(""), "Fach") +
     section("Kategorien für Veranstaltungen", "categories", ["Name"], data.categories.map(g => `<tr><td>${inp("categories", g.id, "name", g.name)}</td>${del("categories", g.id)}</tr>`).join(""), "Kategorie") +
     section("Räume", "rooms", ["Name", "Plätze"], data.rooms.map(r => `<tr><td>${inp("rooms", r.id, "name", r.name)}</td><td style="width:80px">${inp("rooms", r.id, "seats", r.seats, "number")}</td>${del("rooms", r.id)}</tr>`).join(""), "Raum") +
+    blockPanel() +
     `<div class="panel"><h2>Admin-Passwort</h2><p class="hint">Mit Passwort öffnet sich die Datei im normalen Modus: Dann lassen sich nur sonstige Veranstaltungen eintragen. Das ist ein Bedienschutz, kein echter Zugriffsschutz (siehe Anleitung).</p>
       <div class="row"><input type="password" id="pwNew" placeholder="${data.adminHash ? "Neues Passwort" : "Passwort festlegen"}"><button id="pwSet">${data.adminHash ? "Ändern" : "Festlegen"}</button>${data.adminHash ? `<button id="pwClear" class="small">Passwort entfernen</button>` : ""}</div><div id="pwMsg" class="msg"></div></div>` +
     `<div class="panel"><h2>Schüler <span class="stat">(${data.students.length})</span></h2><p class="hint">Schüler werden über den Import-Reiter eingelesen und den Klassen zugeordnet. Sie werden für die Raumgröße genutzt.</p></div>`;
@@ -778,6 +808,47 @@ $("#dataGrid").addEventListener("click", e => {
     persist(); renderData();
   }
 });
+// ---------- Sperrzeiten ----------
+let blockKind = "teachers", blockEntity = "";
+function blockPanel() {
+  const list = data[blockKind];
+  if (!list.some(x => x.id === blockEntity)) blockEntity = list[0]?.id || "";
+  const obj = byId(list, blockEntity), blocks = obj?.blocks || [];
+  const name = x => blockKind === "teachers" ? `${x.short} – ${x.name}` : x.name;
+  const rows = blocks.map((b, i) => `<tr>
+    <td><select data-blk="${i}" data-bfield="day">${DAY_NAMES.map((n, d) => `<option value="${d}" ${d === b.day ? "selected" : ""}>${n}</option>`).join("")}</select></td>
+    <td><input type="time" data-blk="${i}" data-bfield="from" value="${esc(b.from)}"></td>
+    <td><input type="time" data-blk="${i}" data-bfield="to" value="${esc(b.to)}"></td>
+    <td><select data-blk="${i}" data-bfield="hard"><option value="1" ${b.hard !== false ? "selected" : ""}>Muss</option><option value="0" ${b.hard === false ? "selected" : ""}>Soll</option></select></td>
+    <td><button class="del" data-blkdel="${i}" title="Löschen">✕</button></td></tr>`).join("");
+  return `<div class="panel"><h2>Sperrzeiten</h2>
+    <p class="hint">Muss = Zeit ist gesperrt (rot). Soll = möglichst frei halten (gelb). Gilt beim Stecken, für Veranstaltungen und später für die automatische Planung.</p>
+    <div class="row"><select id="blkKind"><option value="teachers" ${blockKind === "teachers" ? "selected" : ""}>Lehrkraft</option><option value="rooms" ${blockKind === "rooms" ? "selected" : ""}>Raum</option><option value="classes" ${blockKind === "classes" ? "selected" : ""}>Klasse</option></select>
+      <select id="blkEntity">${list.map(x => `<option value="${x.id}" ${x.id === blockEntity ? "selected" : ""}>${esc(name(x))}</option>`).join("")}</select></div>
+    <table class="data"><tr><th>Tag</th><th>von</th><th>bis</th><th>Art</th><th></th></tr>${rows || `<tr><td colspan="5" class="hint">Keine Sperrzeiten.</td></tr>`}</table>
+    <div class="row"><button data-blkadd="part">+ Zeitraum</button><button data-blkadd="day">+ ganzer Tag</button></div></div>`;
+}
+$("#dataGrid").addEventListener("change", e => {
+  const el = e.target;
+  if (el.id === "blkKind") { blockKind = el.value; blockEntity = ""; return renderData(); }
+  if (el.id === "blkEntity") { blockEntity = el.value; return renderData(); }
+  if (el.dataset.blk === undefined) return;
+  const b = byId(data[blockKind], blockEntity).blocks[+el.dataset.blk], f = el.dataset.bfield;
+  snapshot();
+  b[f] = f === "day" ? +el.value : f === "hard" ? el.value === "1" : el.value;
+  persist(); renderData();
+});
+$("#dataGrid").addEventListener("click", e => {
+  const el = e.target, obj = byId(data[blockKind] || [], blockEntity);
+  if (!obj) return;
+  if (el.dataset.blkadd) {
+    snapshot(); obj.blocks = obj.blocks || [];
+    obj.blocks.push(el.dataset.blkadd === "day" ? { day: 0, from: "00:00", to: "23:59", hard: true } : { day: 0, from: "13:00", to: "16:00", hard: true });
+    persist(); renderData();
+  }
+  if (el.dataset.blkdel !== undefined) { snapshot(); obj.blocks.splice(+el.dataset.blkdel, 1); persist(); renderData(); }
+});
+
 // Bereits gesteckte Schienenstunden an geänderte Kurslisten anpassen.
 function syncBand(b) {
   for (const g of bandGroups(b)) {
