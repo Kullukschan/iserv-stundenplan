@@ -86,6 +86,28 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
   await p.click("[data-tab=plan]");
   await view("class", "7a");
 
+  // 3d) Regeln: Beispielregel Mathe höchstens 1 Stunde pro Tag (Soll); neue Muss-Regel Sport nie in der 1. Stunde
+  await view("class", "3a");
+  msg = await dragTo('#pool .card:has-text("Mathe")', 1, "3");
+  check(msg.includes("Wunsch:") && msg.includes("Mathe 3a hat am Dienstag 2 Stunde(n)"), "Regel Stunden pro Tag nicht erkannt: " + msg);
+  await p.click("#btnUndo");
+  await p.click("[data-tab=rules]");
+  check(await p.locator("#ruleList .rule").count() === 3, "Beispielregeln fehlen");
+  await p.click("#btnAddRule");
+  const rule4 = () => p.locator("#ruleList .rule").nth(3);
+  await rule4().locator(`select[data-scf="value"]`).selectOption({ label: "Sport" });
+  await rule4().locator(`[data-rk="from"]`).fill("1");
+  await rule4().locator(`[data-rk="from"]`).dispatchEvent("change");
+  await rule4().locator(`[data-rk="to"]`).fill("1");
+  await rule4().locator(`[data-rk="to"]`).dispatchEvent("change");
+  await rule4().locator(`select[data-rstrength]`).selectOption("hard");
+  check((await rule4().textContent()).includes("Sport: findet nie statt in der 1. Stunde"), "Regeltext falsch: " + await rule4().textContent());
+  await p.click("[data-tab=plan]");
+  await view("class", "7a");
+  msg = await dragTo('#pool .card:not(.bandcard):has-text("Sport")', 4, "1");
+  check(msg.includes("Achtung") && msg.includes("Zeitfensters") && !msg.includes("Wunsch: Sport 7a/8b"), "Muss-Regel nicht erkannt: " + msg);
+  await p.click("#btnUndo");
+
   // 4) Neuen eigenen Eintrag anlegen
   await p.selectOption("#evCat", { label: "Fachkonferenz" });
   await p.fill("#evTitle", "Mathe");

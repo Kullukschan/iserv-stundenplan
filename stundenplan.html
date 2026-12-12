@@ -104,6 +104,7 @@
     <button data-tab="plan" class="active">Planen</button>
     <button data-tab="data" class="admin-only">Stammdaten</button>
     <button data-tab="raster" class="admin-only">Zeitraster</button>
+    <button data-tab="rules" class="admin-only">Regeln</button>
     <button data-tab="import" class="admin-only">Import</button>
   </div>
   <span class="spacer"></span>
@@ -182,6 +183,16 @@
       <div class="rasters" id="rasters"></div>
       <div id="rasterMsg" class="msg"></div>
     </div>
+  </section>
+
+  <!-- REGELN -->
+  <section id="tab-rules" hidden>
+    <div class="panel" style="margin-bottom:12px">
+      <h2>Regeln für die Planung</h2>
+      <p class="hint">Jede Regel besteht aus <b>Wer</b> (für wen sie gilt), <b>Was</b> (die Bedingung) und <b>Wie stark</b>: „Muss“ darf nie verletzt werden, „Soll“ wird je nach Gewicht möglichst eingehalten. Verstöße werden beim Stecken angezeigt (rot bei Muss, gelb bei Soll) und später von der automatischen Planung berücksichtigt. Lehrkraft, Klasse und Raum doppelt belegt, Sperrzeiten und Schienen werden immer geprüft und müssen nicht eingetragen werden.</p>
+      <button class="primary" id="btnAddRule">+ Regel</button>
+    </div>
+    <div id="ruleList"></div>
   </section>
 
   <!-- IMPORT -->
@@ -268,6 +279,11 @@ function sampleData() {
   return { version: 2, departments, teachers: t, classes: c, rooms: r,
     students: [{ id: uid("s"), name: "Beispiel Schülerin", classId: c[0].id }], courses, lessons: [],
     bands: [{ id: uid("s"), name: "WPU 7/8", hours: 3, members: wpu }],
+    rules: [
+      { id: uid("q"), scope: [{ kind: "subject", value: "Mathe" }], type: "perDay", params: { op: "max", n: 1 }, hard: false, weight: 8 },
+      { id: uid("q"), scope: [{ kind: "subject", value: "Deutsch" }], type: "window", params: { mode: "nie", days: [], unit: "stunde", from: "5", to: "99" }, hard: false, weight: 8 },
+      { id: uid("q"), scope: [{ kind: "dept", value: departments[0].id }], type: "classLoad", params: { max: 5, noGaps: true }, hard: true, weight: 10 }
+    ],
     subjects: [["M","Mathe"],["D","Deutsch"],["E","Englisch"],["SP","Sport"],["BIO","Biologie"],["SU","Sachunterricht"],["MU","Musik"],["WPS","WPU Spanisch"],["WPT","WPU Technik"],["WPF","WPU Französisch"]].map(([short, name]) => ({ id: uid("f"), short, name })),
     categories: defaultCategories(),
     events: [{ id: uid("e"), categoryId: "", title: "7a", day: 2, from: "14:35", to: "15:05", teacherIds: [by(t, "short", "YIL"), by(t, "short", "KRA")], classIds: [], roomId: by(r, "name", "101") }] };
@@ -277,6 +293,7 @@ function sampleData() {
 function migrate(d) {
   d.events = d.events || [];
   d.bands = d.bands || [];
+  d.rules = d.rules || [];
   d.categories = d.categories || defaultCategories();
   d.subjects = d.subjects || [...new Set((d.courses || []).map(c => c.subject))].map(name => ({ id: uid("f"), short: name.slice(0, 3).toUpperCase(), name }));
   for (const ev of d.events) if (!("categoryId" in ev)) ev.categoryId = "";
@@ -298,8 +315,9 @@ if (!data || !data.courses) { data = sampleData(); data.events[0].categoryId = d
 let dirty = false;
 const undoStack = [];
 
-function snapshot() { undoStack.push(JSON.stringify(data)); if (undoStack.length > 50) undoStack.shift(); }
+function snapshot() { ruleCache = null; undoStack.push(JSON.stringify(data)); if (undoStack.length > 50) undoStack.shift(); }
 function persist(markDirty = true) {
+  ruleCache = null;
   localStorage.setItem(STORE_KEY, JSON.stringify(data));
   if (markDirty) dirty = true;
   $("#saveState").textContent = dirty ? "Nicht als Datei gespeichert" : "Gespeichert";
@@ -374,7 +392,7 @@ function lessonWarnings(l) {
   const c = course(l.courseId), s = slotOf(l);
   if (!c || !s) return [];
   const [f, t] = span(s);
-  return [...conflicts(c, l.day, f, t, l.roomId, l.id, l.bandLessonId), roomWarning(c, l.roomId)].filter(Boolean);
+  return [...conflicts(c, l.day, f, t, l.roomId, l.id, l.bandLessonId), roomWarning(c, l.roomId), ...ruleWarningsFor(l.id)].filter(Boolean);
 }
 function roomWarning(c, roomId) {
   const r = room(roomId); if (!r || !r.seats) return "";
@@ -861,8 +879,9 @@ function syncBand(b) {
 // Kein Browser-Dialog: Löschen erst beim zweiten Klick innerhalb von 3 Sekunden.
 function confirmDelete(btn) {
   if (btn.dataset.armed) return true;
+  const orig = btn.textContent;
   btn.dataset.armed = "1"; btn.textContent = "Wirklich?"; btn.style.color = "var(--bad)";
-  setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = "✕"; btn.style.color = ""; } }, 3000);
+  setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = orig; btn.style.color = ""; } }, 3000);
   return false;
 }
 function ensureClass(name, departmentName) {
@@ -1068,6 +1087,242 @@ $("#fileOpen").onchange = async e => {
 $("#btnPrint").onclick = () => window.print();
 window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 
+// ---------- Regeln (pädagogische Nebenbedingungen) ----------
+// Eine Regel = Wer (scope) + Was (type + params) + Wie stark (hard / weight).
+const SCOPE_KINDS = [["subject", "Fach"], ["course", "Kurs"], ["band", "Schiene"], ["class", "Klasse"], ["grade", "Jahrgang"], ["dept", "Abteilung"], ["teacher", "Lehrkraft"], ["room", "Raum"]];
+const RULE_TYPES = {
+  window: { label: "Zeitfenster", def: { mode: "nie", days: [], unit: "stunde", from: "5", to: "99" },
+    params: [["mode", "select", [["nie", "findet nie statt"], ["nur", "findet nur statt"]]], ["days", "days"], ["unit", "select", [["stunde", "Stunde"], ["uhr", "Uhrzeit"]]], ["from", "text", "von"], ["to", "text", "bis"]],
+    text: p => `${p.mode === "nie" ? "findet nie statt" : "findet nur statt"} ${dayText(p.days)} ${p.unit === "stunde"
+      ? (+p.to >= 99 ? `ab der ${p.from}. Stunde` : String(p.from) === String(p.to) ? `in der ${p.from}. Stunde` : `in der ${p.from}. bis ${p.to}. Stunde`)
+      : `von ${p.from} bis ${p.to} Uhr`}`.replace(/\s+/g, " ") },
+  perDay: { label: "Stunden pro Tag", def: { op: "max", n: 1 },
+    params: [["op", "select", [["max", "höchstens"], ["eq", "genau"], ["min", "mindestens"]]], ["n", "number", "Anzahl"]],
+    text: p => `${({ max: "höchstens", eq: "genau", min: "mindestens" })[p.op]} ${p.n} Stunde(n) pro Tag (je Kurs)` },
+  double: { label: "Doppelstunde", def: { mode: "nie" },
+    params: [["mode", "select", [["immer", "immer als Doppelstunde"], ["nie", "nie als Doppelstunde"]]]],
+    text: p => p.mode === "immer" ? "immer als Doppelstunde" : "nie als Doppelstunde" },
+  spread: { label: "Verteilung über die Woche", def: { mode: "minDays", n: 3 },
+    params: [["mode", "select", [["minDays", "auf mindestens N Tage"], ["noConsecutive", "nicht an aufeinanderfolgenden Tagen"]]], ["n", "number", "N"]],
+    text: p => p.mode === "minDays" ? `auf mindestens ${p.n} Tage verteilt (je Kurs)` : "nicht an aufeinanderfolgenden Tagen (je Kurs)" },
+  order: { label: "Reihenfolge", def: { rel: "before", subject: "" },
+    params: [["rel", "select", [["before", "nicht direkt vor"], ["after", "nicht direkt nach"]]], ["subject", "subject", "Fach"]],
+    text: p => `${p.rel === "before" ? "nicht direkt vor" : "nicht direkt nach"} ${p.subject || "?"}` },
+  classLoad: { label: "Tageslast Klasse", def: { max: 6, noGaps: false },
+    params: [["max", "number", "max. Stunden/Tag"], ["noGaps", "check", "keine Freistunden"]],
+    text: p => `Klasse höchstens ${p.max} Stunden pro Tag${p.noGaps ? ", ohne Freistunden" : ""}` },
+  teacherLoad: { label: "Tageslast Lehrkraft", def: { max: 6, maxGaps: 5, freeDay: false },
+    params: [["max", "number", "max. Stunden/Tag"], ["maxGaps", "number", "max. Freistunden/Woche"], ["freeDay", "check", "mind. 1 freier Tag"]],
+    text: p => `Lehrkraft höchstens ${p.max} Stunden pro Tag, höchstens ${p.maxGaps} Freistunden pro Woche${p.freeDay ? ", mindestens 1 freier Tag" : ""}` },
+  roomOnly: { label: "Raumbindung", def: { rooms: [] },
+    params: [["rooms", "rooms", "Räume"]],
+    text: p => `nur in ${p.rooms.map(id => room(id)?.name).filter(Boolean).join(", ") || "?"}` },
+  notTogether: { label: "Nie gleichzeitig mit", def: { subject: "" },
+    params: [["subject", "subject", "Fach"]],
+    text: p => `nie gleichzeitig mit ${p.subject || "?"}` }
+};
+const dayText = days => !days || !days.length ? "" : "am " + days.map(d => DAYS[d]).join(", ");
+const gradeOf = cls => parseInt(cls?.name, 10);
+
+// Alle gesteckten Stunden mit Zeiten und Zusatzinfos
+function placed() {
+  return data.lessons.map(l => {
+    const c = course(l.courseId), s = slotOf(l); if (!c || !s) return null;
+    const lessonSlots = dept(l.deptId).days[l.day].filter(x => x.type === "lesson");
+    return { l, c, day: l.day, f: toMin(s.from), t: toMin(s.to), period: parseInt(s.label, 10), idx: lessonSlots.indexOf(s) };
+  }).filter(Boolean);
+}
+function scopeMatch(rule, x) {
+  return (rule.scope || []).every(sc => {
+    if (!sc.value) return true;
+    switch (sc.kind) {
+      case "subject": return x.c.subject === sc.value;
+      case "course": return x.c.id === sc.value;
+      case "band": return x.l.bandId === sc.value;
+      case "class": return x.c.classIds.includes(sc.value);
+      case "grade": return x.c.classIds.some(id => gradeOf(klass(id)) === +sc.value);
+      case "dept": return courseDept(x.c)?.id === sc.value;
+      case "teacher": return x.c.teacherId === sc.value;
+      case "room": return x.l.roomId === sc.value;
+    }
+    return true;
+  });
+}
+// Klassen bzw. Lehrkräfte, auf die sich eine Lastregel bezieht
+function scopeClasses(rule) {
+  return data.classes.filter(cls => (rule.scope || []).every(sc => !sc.value
+    || (sc.kind === "class" ? cls.id === sc.value : sc.kind === "grade" ? gradeOf(cls) === +sc.value : sc.kind === "dept" ? cls.departmentId === sc.value : true)));
+}
+function scopeTeachers(rule) {
+  return data.teachers.filter(t => (rule.scope || []).every(sc => !sc.value || sc.kind !== "teacher" || t.id === sc.value));
+}
+const groupBy = (arr, key) => arr.reduce((m, x) => { const k = key(x); (m[k] = m[k] || []).push(x); return m; }, {});
+// Belegte Zeiträume (ohne Doppelzählung von Schienen) und daraus Freistunden
+function intervals(xs) {
+  const seen = new Set(), out = [];
+  for (const x of xs.sort((a, b) => a.f - b.f)) { const k = x.f + "-" + x.t; if (!seen.has(k)) { seen.add(k); out.push(x); } }
+  return out;
+}
+function gaps(xs) {
+  let n = 0; const iv = intervals(xs);
+  for (let i = 1; i < iv.length; i++) { const g = iv[i].f - iv[i - 1].t; if (g >= 40) n += Math.max(1, Math.round(g / 50)); }
+  return n;
+}
+const adjacent = (a, b) => a.l.deptId === b.l.deptId && a.day === b.day && Math.abs(a.idx - b.idx) === 1;
+
+function scopeText(rule) {
+  const parts = (rule.scope || []).filter(sc => sc.value).map(sc => {
+    const v = sc.kind === "subject" ? sc.value : sc.kind === "grade" ? "Jahrgang " + sc.value
+      : sc.kind === "course" ? courseLabel(course(sc.value) || { subject: "?", classIds: [] }) : sc.kind === "band" ? "Schiene " + band(sc.value)?.name
+      : sc.kind === "class" ? "Klasse " + klass(sc.value)?.name : sc.kind === "dept" ? dept(sc.value)?.name
+      : sc.kind === "teacher" ? teacher(sc.value)?.short : room(sc.value)?.name;
+    return v;
+  });
+  return parts.length ? parts.join(" und ") : "Alle";
+}
+const ruleText = r => `${scopeText(r)}: ${RULE_TYPES[r.type].text(r.params)}`;
+
+// Prüft alle Regeln. Ergebnis: Liste von Verstößen { rule, msg, lessonIds }.
+function evaluateRules(P = placed()) {
+  const out = [];
+  const add = (rule, msg, xs) => out.push({ rule, msg: `${msg} (Regel: ${ruleText(rule)})`, lessonIds: xs.map(x => x.l.id) });
+  for (const rule of data.rules || []) {
+    const p = rule.params, T = RULE_TYPES[rule.type]; if (!T) continue;
+    const M = P.filter(x => scopeMatch(rule, x));
+    const label = x => `${courseLabel(x.c)} ${DAYS[x.day]} ${fmt(x.f)}`;
+    if (rule.type === "window") {
+      for (const x of M) {
+        const dayOk = !p.days?.length || p.days.includes(x.day);
+        const inWin = dayOk && (p.unit === "stunde" ? x.period >= +p.from && x.period <= +p.to : x.f < toMin(p.to) && toMin(p.from) < x.t);
+        if (p.mode === "nie" ? inWin : !inWin) add(rule, `${label(x)} liegt ${p.mode === "nie" ? "im gesperrten" : "außerhalb des erlaubten"} Zeitfensters`, [x]);
+      }
+    } else if (rule.type === "perDay" || rule.type === "double" || rule.type === "spread") {
+      for (const xs of Object.values(groupBy(M, x => x.c.id))) {
+        const byDay = groupBy(xs, x => x.day), name = courseLabel(xs[0].c);
+        if (rule.type === "perDay") for (const [d, ds] of Object.entries(byDay)) {
+          const n = ds.length, bad = p.op === "max" ? n > p.n : p.op === "min" ? n < p.n : n !== +p.n;
+          if (bad) add(rule, `${name} hat am ${DAY_NAMES[d]} ${n} Stunde(n)`, ds);
+        }
+        if (rule.type === "double") for (const [d, ds] of Object.entries(byDay)) {
+          const s = ds.sort((a, b) => a.idx - b.idx), pairs = s.slice(1).filter((x, i) => adjacent(s[i], x)).length;
+          if (p.mode === "nie" && pairs) add(rule, `${name} hat am ${DAY_NAMES[d]} eine Doppelstunde`, ds);
+          if (p.mode === "immer" && (s.length % 2 || pairs < s.length / 2)) add(rule, `${name} hat am ${DAY_NAMES[d]} keine vollständige Doppelstunde`, ds);
+        }
+        if (rule.type === "spread") {
+          const days = Object.keys(byDay).map(Number).sort();
+          if (p.mode === "minDays" && days.length < Math.min(+p.n, xs.length)) add(rule, `${name} ist nur auf ${days.length} Tag(e) verteilt`, xs);
+          if (p.mode === "noConsecutive" && days.some((d, i) => i && d - days[i - 1] === 1)) add(rule, `${name} liegt an aufeinanderfolgenden Tagen`, xs);
+        }
+      }
+    } else if (rule.type === "order") {
+      for (const cls of data.classes) {
+        const cx = P.filter(x => x.c.classIds.includes(cls.id));
+        for (const ds of Object.values(groupBy(cx, x => x.day))) {
+          const s = ds.sort((a, b) => a.f - b.f);
+          for (let i = 1; i < s.length; i++) {
+            const [a, b] = [s[i - 1], s[i]]; if (b.f - a.t > 30) continue;
+            const first = p.rel === "before" ? a : b, second = p.rel === "before" ? b : a;
+            if (scopeMatch(rule, first) && second.c.subject === p.subject) add(rule, `Klasse ${cls.name}: ${a.c.subject} direkt vor ${b.c.subject} (${DAYS[a.day]})`, [a, b]);
+          }
+        }
+      }
+    } else if (rule.type === "classLoad") {
+      for (const cls of scopeClasses(rule)) for (const [d, ds] of Object.entries(groupBy(P.filter(x => x.c.classIds.includes(cls.id)), x => x.day))) {
+        const n = intervals(ds).length;
+        if (n > p.max) add(rule, `Klasse ${cls.name} hat am ${DAY_NAMES[d]} ${n} Stunden`, ds);
+        if (p.noGaps && gaps(ds)) add(rule, `Klasse ${cls.name} hat am ${DAY_NAMES[d]} Freistunden`, ds);
+      }
+    } else if (rule.type === "teacherLoad") {
+      for (const t of scopeTeachers(rule)) {
+        const tx = P.filter(x => x.c.teacherId === t.id); if (!tx.length) continue;
+        const byDay = groupBy(tx, x => x.day); let g = 0;
+        for (const [d, ds] of Object.entries(byDay)) { const n = intervals(ds).length; g += gaps(ds); if (n > p.max) add(rule, `${t.short} hat am ${DAY_NAMES[d]} ${n} Stunden`, ds); }
+        if (g > p.maxGaps) add(rule, `${t.short} hat ${g} Freistunden pro Woche`, tx);
+        if (p.freeDay && Object.keys(byDay).length >= DAYS.length) add(rule, `${t.short} hat keinen freien Tag`, tx);
+      }
+    } else if (rule.type === "roomOnly") {
+      for (const x of M) if (p.rooms.length && !p.rooms.includes(x.l.roomId)) add(rule, `${label(x)} ist in Raum ${room(x.l.roomId)?.name || "–"}`, [x]);
+    } else if (rule.type === "notTogether") {
+      for (const x of M) for (const y of P) if (y.c.subject === p.subject && y.day === x.day && y.f < x.t && x.f < y.t && y.l.id !== x.l.id)
+        add(rule, `${label(x)} gleichzeitig mit ${courseLabel(y.c)}`, [x, y]);
+    }
+  }
+  return out;
+}
+let ruleCache = null;
+function ruleWarningsFor(lessonId) {
+  if (!ruleCache) {
+    ruleCache = {};
+    for (const v of evaluateRules()) for (const id of v.lessonIds) (ruleCache[id] = ruleCache[id] || []).push(v.rule.hard ? v.msg : "Wunsch: " + v.msg);
+  }
+  return ruleCache[lessonId] || [];
+}
+
+// Regel-Editor
+function renderRules() {
+  const subjOpts = sel => `<option value="">–</option>` + data.subjects.map(f => `<option ${f.name === sel ? "selected" : ""}>${esc(f.name)}</option>`).join("");
+  const valueOpts = (kind, sel) => {
+    const list = kind === "subject" ? data.subjects.map(f => [f.name, f.name]) : kind === "course" ? data.courses.map(c => [c.id, courseLabel(c)])
+      : kind === "band" ? data.bands.map(b => [b.id, b.name]) : kind === "class" ? data.classes.map(c => [c.id, c.name])
+      : kind === "grade" ? [...new Set(data.classes.map(gradeOf).filter(Number.isFinite))].sort((a, b) => a - b).map(g => [g, "Jahrgang " + g])
+      : kind === "dept" ? data.departments.map(d => [d.id, d.name]) : kind === "teacher" ? data.teachers.map(t => [t.id, t.short]) : data.rooms.map(r => [r.id, r.name]);
+    return `<option value="">– alle –</option>` + list.map(([v, n]) => `<option value="${esc(v)}" ${String(v) === String(sel) ? "selected" : ""}>${esc(n)}</option>`).join("");
+  };
+  const viol = groupBy(evaluateRules(), v => v.rule.id);
+  $("#ruleList").innerHTML = (data.rules || []).map((r, i) => {
+    const T = RULE_TYPES[r.type], a = k => `data-rule="${i}" data-rk="${k}"`;
+    const scope = (r.scope || []).map((sc, j) => `<span class="row" style="margin:0">
+        <select data-rule="${i}" data-sc="${j}" data-scf="kind">${SCOPE_KINDS.map(([k, n]) => `<option value="${k}" ${k === sc.kind ? "selected" : ""}>${n}</option>`).join("")}</select>
+        <select data-rule="${i}" data-sc="${j}" data-scf="value">${valueOpts(sc.kind, sc.value)}</select>
+        <button class="del" data-rule="${i}" data-scdel="${j}" title="Bedingung entfernen">✕</button></span>`).join(`<span class="stat">und</span>`);
+    const params = T.params.map(([k, kind, opts]) => {
+      const v = r.params[k];
+      if (kind === "select") return `<select ${a(k)}>${opts.map(([o, n]) => `<option value="${o}" ${o === v ? "selected" : ""}>${n}</option>`).join("")}</select>`;
+      if (kind === "days") return `<span class="stat">Tage:</span>` + DAYS.map((d, di) => `<label class="stat"><input type="checkbox" ${a(k)} data-day="${di}" ${v.includes(di) ? "checked" : ""}>${d}</label>`).join("");
+      if (kind === "check") return `<label class="stat"><input type="checkbox" ${a(k)} ${v ? "checked" : ""}> ${opts}</label>`;
+      if (kind === "subject") return `<select ${a(k)}>${subjOpts(v)}</select>`;
+      if (kind === "rooms") return `<select multiple size="3" ${a(k)}>${data.rooms.map(x => `<option value="${x.id}" ${v.includes(x.id) ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;
+      return `<label class="stat">${opts} <input type="${kind === "number" ? "number" : "text"}" ${a(k)} value="${esc(v)}" style="width:70px"></label>`;
+    }).join(" ");
+    const vs = viol[r.id] || [];
+    return `<div class="panel rule" style="margin-bottom:10px">
+      <div class="row" style="margin:0"><b>Wer:</b> ${scope} <button class="small" data-rule="${i}" data-scadd="1">+ und</button></div>
+      <div class="row"><b>Was:</b> <select data-rule="${i}" data-rtype="1">${Object.entries(RULE_TYPES).map(([k, t]) => `<option value="${k}" ${k === r.type ? "selected" : ""}>${t.label}</option>`).join("")}</select> ${params}</div>
+      <div class="row"><b>Wie stark:</b> <select data-rule="${i}" data-rstrength="1"><option value="hard" ${r.hard ? "selected" : ""}>Muss</option>${[1,2,3,4,5,6,7,8,9,10].map(w => `<option value="${w}" ${!r.hard && r.weight === w ? "selected" : ""}>Soll, Gewicht ${w}</option>`).join("")}</select>
+        <span class="spacer"></span><button class="del" data-ruledel="${i}">Regel löschen</button></div>
+      <div class="hint" style="margin-top:6px">„${esc(ruleText(r))}“ · ${vs.length ? `<span class="${r.hard ? "msg bad" : ""}" style="color:${r.hard ? "var(--bad)" : "#a06f00"}">${vs.length} Verstoß/Verstöße im aktuellen Plan</span>` : `<span style="color:var(--ok)">im aktuellen Plan eingehalten</span>`}</div>
+      ${vs.length ? `<details class="hint"><summary>Details</summary>${vs.slice(0, 30).map(v => esc(v.msg.replace(/ \(Regel: .*\)$/, ""))).join("<br>")}</details>` : ""}
+    </div>`;
+  }).join("") || `<p class="hint">Noch keine Regeln.</p>`;
+}
+const ruleAt = el => data.rules[+el.dataset.rule];
+$("#ruleList").addEventListener("change", e => {
+  const el = e.target, r = ruleAt(el); if (!r) return;
+  snapshot();
+  if (el.dataset.rtype) { r.type = el.value; r.params = structuredClone(RULE_TYPES[el.value].def); }
+  else if (el.dataset.rstrength) { r.hard = el.value === "hard"; r.weight = r.hard ? 10 : +el.value; }
+  else if (el.dataset.sc !== undefined) { const sc = r.scope[+el.dataset.sc]; sc[el.dataset.scf] = el.value; if (el.dataset.scf === "kind") sc.value = ""; }
+  else if (el.dataset.rk) {
+    const k = el.dataset.rk;
+    if (el.dataset.day !== undefined) { const d = +el.dataset.day; r.params[k] = el.checked ? [...new Set([...r.params[k], d])].sort() : r.params[k].filter(x => x !== d); }
+    else if (el.type === "checkbox") r.params[k] = el.checked;
+    else if (el.multiple) r.params[k] = [...el.selectedOptions].map(o => o.value);
+    else r.params[k] = el.type === "number" ? Number(el.value) : el.value;
+  }
+  persist(); renderRules();
+});
+$("#ruleList").addEventListener("click", e => {
+  const el = e.target, r = ruleAt(el);
+  if (el.dataset.scadd) { snapshot(); r.scope.push({ kind: "class", value: "" }); persist(); renderRules(); }
+  if (el.dataset.scdel !== undefined) { snapshot(); r.scope.splice(+el.dataset.scdel, 1); persist(); renderRules(); }
+  if (el.dataset.ruledel !== undefined) { if (!confirmDelete(el)) return; snapshot(); data.rules.splice(+el.dataset.ruledel, 1); persist(); renderRules(); }
+});
+$("#btnAddRule").onclick = () => {
+  snapshot();
+  data.rules.push({ id: uid("q"), scope: [{ kind: "subject", value: "" }], type: "window", params: structuredClone(RULE_TYPES.window.def), hard: false, weight: 5 });
+  persist(); renderRules();
+};
+
 // ---------- Rollen ----------
 // Ohne Admin-Passwort ist jeder Admin. Mit Passwort startet die Datei im normalen Modus.
 let isAdmin = !data.adminHash;
@@ -1105,13 +1360,13 @@ $("#dataGrid").addEventListener("click", async e => {
 });
 
 // ---------- Reiter ----------
-const TABS = ["plan", "data", "raster", "import"];
+const TABS = ["plan", "data", "raster", "rules", "import"];
 function showTab(name) {
   document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
   TABS.forEach(t => $("#tab-" + t).hidden = t !== name);
 }
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { showTab(b.dataset.tab); renderAll(); });
-function renderAll() { render(); renderData(); renderRaster(); fillEventForm(editingEvent && byId(data.events, editingEvent)); }
+function renderAll() { render(); renderData(); renderRaster(); renderRules(); fillEventForm(editingEvent && byId(data.events, editingEvent)); }
 
 persist(false);
 renderRole();

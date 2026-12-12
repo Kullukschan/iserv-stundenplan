@@ -19,6 +19,24 @@ Ein Stundenplan-Werkzeug mit Drag & Drop, das als **einzelne HTML-Datei** läuft
 
 Der Browser merkt sich den letzten Stand zusätzlich lokal. Die gespeicherte Datei ist aber der verbindliche Stand.
 
+## Regeln für die Planung
+
+Im Reiter **Regeln** lassen sich pädagogische Vorgaben eintragen. Jede Regel besteht aus **Wer** (Fach, Kurs, Schiene, Klasse, Jahrgang, Abteilung, Lehrkraft oder Raum, auch kombiniert), **Was** und **Wie stark** (Muss oder Soll mit Gewicht 1–10).
+
+| Regeltyp | Beispiel |
+| --- | --- |
+| Zeitfenster | Deutsch nie ab der 5. Stunde |
+| Stunden pro Tag | Mathe höchstens 1 Stunde pro Tag |
+| Doppelstunde | Kunst immer als Doppelstunde |
+| Verteilung über die Woche | Englisch auf mindestens 4 Tage |
+| Reihenfolge | Sport nicht direkt vor Mathe |
+| Tageslast Klasse | Grundstufe höchstens 5 Stunden, ohne Freistunden |
+| Tageslast Lehrkraft | höchstens 3 Freistunden pro Woche, ein freier Tag |
+| Raumbindung | Chemie nur im Chemie- oder Bio-Raum |
+| Nie gleichzeitig mit | Chor nie gleichzeitig mit Band |
+
+Verstöße werden beim Stecken angezeigt (rot = Muss, gelb = Soll) und im Reiter Regeln je Regel gezählt.
+
 ## Rollen: Admin und normaler Modus
 
 - **Admin** pflegt alle Listen (Räume, Lehrkräfte, Schüler, Fächer, Kurse, Kategorien), die Zeitraster und plant die Stunden.
