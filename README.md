@@ -48,14 +48,21 @@ Verstöße werden beim Stecken angezeigt (rot = Muss, gelb = Soll) und im Reiter
 
 ## Automatisch planen
 
-Im Reiter Planen öffnet **Automatisch planen** die Planung. Sie steckt zuerst die schwierigsten Stunden (Schienen, Lehrkräfte mit vielen Sperrzeiten) auf den jeweils günstigsten Platz und verschiebt oder tauscht danach Stunden, solange die Strafpunkte sinken.
+Im Reiter Planen öffnet **Automatisch planen** die Planung. Es gibt zwei Verfahren:
 
-- Muss: Doppelbelegungen und Muss-Sperrzeiten werden nie erzeugt; Stunden ohne passenden Platz bleiben offen und stehen im Bericht. Muss-Regeln haben sehr hohes Gewicht.
+1. **Mathematische Optimierung (Solver-Programm)**, empfohlen. Das Programm im Ordner `solver/` läuft auf einem PC der Schule und rechnet mit Google OR-Tools CP-SAT. Muss-Bedingungen werden garantiert eingehalten. Meldet der Bericht „optimal“, gibt es nachweislich keinen Plan mit weniger Strafpunkten. Einrichtung: siehe [solver/README.md](solver/README.md).
+2. **Schnelle Näherung im Browser**: läuft ohne Zusatzprogramm, findet aber nur gute, nicht beste Pläne und kann bei vielen Muss-Regeln Verstöße übrig lassen.
+
+Für beide gilt:
+
+- Muss: Doppelbelegungen, Muss-Sperrzeiten und Muss-Regeln. Stunden ohne passenden Platz bleiben offen und stehen im Bericht.
 - Soll: Soll-Sperrzeiten und Soll-Regeln kosten Strafpunkte je nach Gewicht.
+- „Nur offene Stunden stecken“ lässt den bisherigen Plan stehen. „Alles neu planen“ plant alle Stunden außer den fixierten neu.
 - Ein Klick auf eine gesteckte Stunde fixiert sie (🔒); die Planung lässt sie unverändert.
 - „Rückgängig“ stellt den Stand vor der Planung wieder her.
+- Räume verteilt das Webtool nach der Planung (Wunschraum des Kurses, sonst ein freier Raum). Die Regel „nur in Raum …“ beachtet der Solver noch nicht.
 
-Das Verfahren findet gute, aber nicht garantiert die bestmöglichen Pläne. Test: 20 Klassen mit 560 Stunden in etwa 30 Sekunden.
+Vergleich mit 22 Klassen in zwei Abteilungen, 554 Stunden, Schiene, Sperrzeiten und acht Regeln (davon vier Muss-Regeln), je 60 bis 90 Sekunden: Solver ohne Muss-Verstoß und mit 22 Soll-Verstößen, Näherung im Browser mit 2 Muss-Verstößen und 73 Soll-Verstößen. Ohne die verschärften Regeln fand der Solver in 46 Sekunden einen beweisbar optimalen Plan ohne jeden Verstoß.
 
 ## Rollen: Admin und normaler Modus
 

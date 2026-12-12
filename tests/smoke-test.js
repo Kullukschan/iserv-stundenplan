@@ -2,10 +2,18 @@
 // Ausführen: node tests/smoke-test.js   (braucht Playwright und Chrome/Chromium; CHROME_PATH optional)
 const path = require("path");
 const { chromium } = require("playwright");
+const { spawn, execFileSync } = require("child_process");
+const fs = require("fs"), os = require("os");
+const PY = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
+const SOLVER = path.resolve(__dirname, "../solver/stundenplan_solver.py");
 
 const check = (cond, msg) => { if (!cond) throw new Error(msg); };
 
+let solverProc = null;
 (async () => {
+  // Solver-Dienst starten (Python + OR-Tools), wie auf dem Schul-PC
+  solverProc = spawn(PY, [SOLVER, "--server"], { stdio: ["ignore", "pipe", "inherit"] });
+  await new Promise((ok, bad) => { solverProc.stdout.once("data", ok); solverProc.once("exit", c => bad(new Error("Solver startet nicht (" + c + ")"))); });
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
   const p = await browser.newPage({ viewport: { width: 1400, height: 1100 } });
   const errors = [];
@@ -110,6 +118,7 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
 
   // 3e) Automatische Planung: alle offenen Stunden stecken, Bericht prüfen, Rückgängig
   await p.click("#btnOptimize");
+  await p.selectOption("#optEngine", "heur");
   await p.selectOption("#optSeconds", "5");
   const t0 = Date.now();
   await p.click("#optStart");
@@ -118,6 +127,30 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
   console.log("Optimierung:", Math.round((Date.now() - t0) / 1000) + " s,", (await p.textContent("#progress")), "|", report.replace(/\s+/g, " ").slice(0, 300));
   check(!report.includes("Muss-Verstoß"), "Automatische Planung erzeugt Muss-Verstöße: " + report);
   await p.click("#btnUndo");
+
+  // 3e2) Solver-Programm über den lokalen Dienst
+  await p.selectOption("#optEngine", "solver");
+  await p.waitForFunction(() => document.querySelector("#solverState").textContent.includes("bereit"), null, { timeout: 5000 });
+  const before = await p.evaluate(() => JSON.parse(localStorage.getItem("stundenplaner-v1")).lessons.length);
+  await p.click("#optStart");
+  await p.waitForFunction(() => document.querySelector("#optReport").textContent.includes("Fertig"), null, { timeout: 60000 });
+  const sreport = (await p.textContent("#optReport")).replace(/\s+/g, " ");
+  console.log("Solver:", (await p.textContent("#progress")), "|", sreport.slice(0, 300));
+  check(sreport.includes("Alle offenen Stunden") && !sreport.includes("Muss-Verstoß") && !sreport.includes("Muss-Regeln"), "Solver-Ergebnis fehlerhaft: " + sreport);
+  await p.click("#btnUndo");
+  check(await p.evaluate(() => JSON.parse(localStorage.getItem("stundenplaner-v1")).lessons.length) === before, "Rückgängig nach Solver klappt nicht");
+
+  // 3e3) Ersatzweg über Dateien: Auftrag speichern, Solver im Datei-Modus, Ergebnis einlesen
+  await p.locator("#solverFile summary").click();
+  const [dl] = await Promise.all([p.waitForEvent("download"), p.click("#btnJobExport")]);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sp-")), job = path.join(tmp, "auftrag.json"), out = path.join(tmp, "ergebnis.json");
+  await dl.saveAs(job);
+  execFileSync(PY, [SOLVER, job, out]);
+  await p.setInputFiles("#resultFile", out);
+  await p.waitForFunction(() => document.querySelector("#optReport").textContent.includes("Fertig"), null, { timeout: 5000 });
+  check((await p.textContent("#optReport")).includes("Alle offenen Stunden"), "Ergebnisdatei nicht übernommen");
+  await p.click("#btnUndo");
+  await p.selectOption("#optEngine", "heur");
   await p.click("#btnOptimize");
 
   // 3f) Stundentafel: Vorlage übernehmen, +/−, Jahrgangswert, Schiene aus Zellen, WPU-Knopf
@@ -219,4 +252,5 @@ const check = (cond, msg) => { if (!cond) throw new Error(msg); };
   check(!errors.length, "Fehler im Browser: " + errors.join("; "));
   console.log("OK");
   await browser.close();
-})().catch(e => { console.error(e.message); process.exit(1); });
+  solverProc.kill();
+})().catch(e => { console.error(e.message); if (solverProc) solverProc.kill(); process.exit(1); });

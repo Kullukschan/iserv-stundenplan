@@ -179,11 +179,19 @@
           <h2>Automatisch planen</h2>
           <p class="hint">Steckt offene Stunden unter Beachtung von Doppelbelegungen, Sperrzeiten, Schienen und Regeln. Fixierte Stunden (Klick auf eine Stunde im Plan, Symbol 🔒) bleiben unverändert. Das Ergebnis ist ein Vorschlag: „Rückgängig“ stellt den vorherigen Stand wieder her.</p>
           <div class="row">
+            <select id="optEngine"><option value="solver">Mathematische Optimierung (Solver-Programm)</option><option value="heur">Schnelle Näherung im Browser</option></select>
+            <span id="solverState" class="stat"></span>
+          </div>
+          <div class="row" style="margin-top:6px">
             <select id="optMode"><option value="open">Nur offene Stunden stecken</option><option value="rebuild">Alles neu planen (außer fixierte)</option></select>
-            <label class="stat">Verbessern für <select id="optSeconds"><option value="5">5 s</option><option value="20" selected>20 s</option><option value="60">60 s</option><option value="180">3 min</option></select></label>
+            <label class="stat"><span id="optSecLabel">Verbessern für</span> <select id="optSeconds"><option value="5">5 s</option><option value="20" selected>20 s</option><option value="60">60 s</option><option value="180">3 min</option></select></label>
             <button class="primary" id="optStart">Start</button><button id="optStop" hidden>Abbrechen</button>
             <span id="optProgress" class="stat"></span>
           </div>
+          <details id="solverFile" class="hint" style="margin-top:6px"><summary>Ohne laufenden Dienst: über Dateien rechnen</summary>
+            <p>1. Planungsauftrag als Datei speichern. 2. Auf dem PC mit dem Solver <code>python stundenplan_solver.py planungsauftrag.json</code> ausführen (oder die Datei auf <code>Datei-Solver.bat</code> ziehen). 3. Die entstandene <code>ergebnis.json</code> hier einlesen.</p>
+            <div class="row"><button id="btnJobExport">Planungsauftrag speichern</button><button id="btnResultImport">Ergebnis einlesen</button><input type="file" id="resultFile" accept=".json,application/json" hidden></div>
+          </details>
           <div id="optReport" style="margin-top:8px;font-size:13px"></div>
         </div>
         <h2 id="printTitle" style="margin:0 0 8px;font-size:16px"></h2>
@@ -1227,10 +1235,15 @@ function intervals(xs) {
   for (const x of xs.sort((a, b) => a.f - b.f)) { const k = x.f + "-" + x.t; if (!seen.has(k)) { seen.add(k); out.push(x); } }
   return out;
 }
-function gaps(xs) {
-  let n = 0; const iv = intervals(xs);
-  for (let i = 1; i < iv.length; i++) { const g = iv[i].f - iv[i - 1].t; if (g >= 40) n += Math.max(1, Math.round(g / 50)); }
-  return n;
+function gaps(xs, deptId) {
+  // Freistunden = freie Unterrichtsfelder im Zeitraster der (Haupt-)Abteilung zwischen erster und letzter Stunde.
+  // Stunden anderer Abteilungen belegen die Felder, mit denen sie sich zeitlich überschneiden. Pausen zählen nicht.
+  if (!xs.length) return 0;
+  const dep = data.departments.find(d => d.id === (deptId || xs[0].l.deptId));
+  const slots = (dep?.days[xs[0].day] || []).filter(s => s.type === "lesson").map(span);
+  const occ = slots.map(([f, t]) => xs.some(x => x.f < t && f < x.t));
+  const first = occ.indexOf(true), last = occ.lastIndexOf(true);
+  return first < 0 ? 0 : occ.slice(first, last + 1).filter(o => !o).length;
 }
 const adjacent = (a, b) => a.l.deptId === b.l.deptId && a.day === b.day && Math.abs(a.idx - b.idx) === 1;
 
@@ -1267,10 +1280,20 @@ function evaluateRules(P = placed()) {
           const n = ds.length, bad = p.op === "max" ? n > p.n : p.op === "min" ? n < p.n : n !== +p.n;
           if (bad) add(rule, `${name} hat am ${DAY_NAMES[d]} ${n} Stunde(n)`, ds);
         }
-        if (rule.type === "double") for (const [d, ds] of Object.entries(byDay)) {
-          const s = ds.sort((a, b) => a.idx - b.idx), pairs = s.slice(1).filter((x, i) => adjacent(s[i], x)).length;
-          if (p.mode === "nie" && pairs) add(rule, `${name} hat am ${DAY_NAMES[d]} eine Doppelstunde`, ds);
-          if (p.mode === "immer" && (s.length % 2 || pairs < s.length / 2)) add(rule, `${name} hat am ${DAY_NAMES[d]} keine vollständige Doppelstunde`, ds);
+        if (rule.type === "double") {
+          // Einzelstunden je Tag: Stunden, die nach dem Bilden von Doppelstunden-Paaren übrig bleiben
+          const singles = {};
+          for (const [d, ds] of Object.entries(byDay)) {
+            const s = ds.sort((a, b) => a.idx - b.idx);
+            const adj = s.slice(1).filter((x, i) => adjacent(s[i], x)).length;
+            let pairs = 0; for (let i = 1; i < s.length; i++) if (adjacent(s[i - 1], s[i])) { pairs++; i++; }
+            if (p.mode === "nie" && adj) add(rule, `${name} hat am ${DAY_NAMES[d]} eine Doppelstunde`, ds);
+            if (s.length - 2 * pairs) singles[d] = s.length - 2 * pairs;
+          }
+          // Bei ungerader Wochenstundenzahl ist eine Einzelstunde erlaubt
+          const total = Object.values(singles).reduce((a, b) => a + b, 0);
+          if (p.mode === "immer" && total > xs.length % 2) for (const d of Object.keys(singles))
+            add(rule, `${name} hat am ${DAY_NAMES[d]} eine Einzelstunde`, byDay[d]);
         }
         if (rule.type === "spread") {
           const days = Object.keys(byDay).map(Number).sort();
@@ -1294,13 +1317,14 @@ function evaluateRules(P = placed()) {
       for (const cls of scopeClasses(rule)) for (const [d, ds] of Object.entries(groupBy(P.filter(x => x.c.classIds.includes(cls.id)), x => x.day))) {
         const n = intervals(ds).length;
         if (n > p.max) add(rule, `Klasse ${cls.name} hat am ${DAY_NAMES[d]} ${n} Stunden`, ds);
-        if (p.noGaps && gaps(ds)) add(rule, `Klasse ${cls.name} hat am ${DAY_NAMES[d]} Freistunden`, ds);
+        if (p.noGaps && gaps(ds, cls.departmentId)) add(rule, `Klasse ${cls.name} hat am ${DAY_NAMES[d]} Freistunden`, ds);
       }
     } else if (rule.type === "teacherLoad") {
       for (const t of scopeTeachers(rule)) {
         const tx = P.filter(x => x.c.teacherId === t.id); if (!tx.length) continue;
         const byDay = groupBy(tx, x => x.day); let g = 0;
-        for (const [d, ds] of Object.entries(byDay)) { const n = intervals(ds).length; g += gaps(ds); if (n > p.max) add(rule, `${t.short} hat am ${DAY_NAMES[d]} ${n} Stunden`, ds); }
+        const perDept = groupBy(tx, x => x.l.deptId), main = data.departments.map(d => d.id).reduce((a, b) => (perDept[b]?.length || 0) > (perDept[a]?.length || 0) ? b : a);
+        for (const [d, ds] of Object.entries(byDay)) { const n = intervals(ds).length; g += gaps(ds, main); if (n > p.max) add(rule, `${t.short} hat am ${DAY_NAMES[d]} ${n} Stunden`, ds); }
         if (g > p.maxGaps) add(rule, `${t.short} hat ${g} Freistunden pro Woche`, tx);
         if (p.freeDay && Object.keys(byDay).length >= DAYS.length) add(rule, `${t.short} hat keinen freien Tag`, tx);
       }
@@ -1523,13 +1547,111 @@ async function runOptimizer({ rebuild, seconds }) {
   progress("");
   $("#optStart").disabled = false; $("#optStop").hidden = true;
 }
-$("#btnOptimize").onclick = () => { $("#optPanel").hidden = !$("#optPanel").hidden; };
+// ---------- Solver-Programm (OR-Tools CP-SAT, lokal auf dem PC) ----------
+const SOLVER_URL = "http://127.0.0.1:8765";
+let solverAbort = null;
+async function solverStatus() {
+  const el = $("#solverState");
+  if ($("#optEngine").value !== "solver") { el.textContent = ""; return false; }
+  try {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 1500);
+    const r = await fetch(SOLVER_URL + "/status", { signal: ctl.signal }); clearTimeout(t);
+    const j = await r.json();
+    el.innerHTML = `<span style="color:#1a7f37">● Solver bereit (${esc(j.solver || "")} ${esc(j.version || "")})</span>`;
+    return true;
+  } catch (e) {
+    el.innerHTML = `<span style="color:#b42318">● Solver nicht erreichbar.</span> Auf diesem PC „Solver starten“ ausführen oder unten über Dateien rechnen.`;
+    return false;
+  }
+}
+function solverJob() {
+  return { data, options: { mode: $("#optMode").value, seconds: +$("#optSeconds").value } };
+}
+function applySolverResult(res) {
+  if (!res || !Array.isArray(res.placements)) throw new Error("Das ist keine Ergebnisdatei des Solvers.");
+  snapshot();
+  const removed = new Set(res.removedLessonIds || []);
+  data.lessons = data.lessons.filter(l => !removed.has(l.id));
+  let added = 0; const skipped = [], newIds = new Set();
+  for (const p of res.placements) {
+    const cs = p.courseIds.map(course);
+    const dep = data.departments.find(d => d.id === p.deptId);
+    const sl = dep?.days[p.day]?.find(s => s.id === p.slotId);
+    const band = p.bandId ? data.bands.find(b => b.id === p.bandId) : null;
+    if (cs.some(c => !c) || !sl || (p.bandId && !band)) { skipped.push("Kurs oder Zeitraster wurde inzwischen geändert"); continue; }
+    if (band ? bandOpen(band) <= 0 : individualOpen(cs[0]) <= 0) { skipped.push(`${cs[0].subject}: schon vollständig gesteckt`); continue; }
+    const f = toMin(sl.from), t = toMin(sl.to), used = new Set(), g = band ? uid("b") : null;
+    for (const c of cs) {
+      const l = { id: uid("l"), courseId: c.id, day: p.day, deptId: p.deptId, slotId: p.slotId, roomId: "" };
+      if (band) Object.assign(l, { bandId: band.id, bandLessonId: g });
+      l.roomId = freeRoom(c, p.day, f, t, l.bandLessonId || l.id, used); used.add(l.roomId);
+      data.lessons.push(l); newIds.add(l.id);
+    }
+    added++;
+  }
+  persist(); render();
+  const viol = evaluateRules();
+  const isHard = l => lessonWarnings(l).some(w => !isSoft(w));
+  const hardConf = data.lessons.filter(l => newIds.has(l.id) && isHard(l)).length;
+  const oldConf = data.lessons.filter(l => !newIds.has(l.id) && isHard(l)).length;
+  const soft = viol.filter(v => !v.rule.hard);
+  const st = { OPTIMAL: "optimal (beweisbar beste Lösung)", FEASIBLE: "zulässig (Zeit abgelaufen, evtl. nicht optimal)" }[res.status] || res.status;
+  const sk = {}; skipped.forEach(x => sk[x] = (sk[x] || 0) + 1);
+  const unpl = [...(res.unplaced || []), ...Object.entries(sk).map(([k, n]) => n > 1 ? `${n}× ${k}` : k)];
+  if (!added && skipped.length) unpl.unshift("Das Ergebnis passt nicht zu den aktuellen Daten. Bitte den Planungsauftrag neu speichern und neu rechnen.");
+  $("#optReport").innerHTML = `<b>Fertig.</b> Solver-Ergebnis: ${esc(st)} nach ${res.seconds} s. ${added} Zeitblöcke gesteckt, ${data.lessons.length} Stunden im Plan.
+    ${res.status === "FEASIBLE" ? `<div class="hint">Strafpunkte für Soll-Verstöße: ${res.softPenalty}. Mehr Rechenzeit kann den Plan noch verbessern.</div>` : ""}
+    ${unpl.length ? `<div class="msg bad">Nicht steckbar oder nicht übernommen:<br>${unpl.slice(0, 20).map(esc).join("<br>")}</div>` : `<div class="msg ok">Alle offenen Stunden wurden gesteckt.</div>`}
+    ${hardConf ? `<div class="msg bad">${hardConf} neu gesteckte Stunden mit Muss-Verstoß (rot markiert), meist durch Räume oder Raumgrößen.</div>` : ""}
+    ${oldConf ? `<div class="hint">${oldConf} schon vorher gesteckte Stunden haben Konflikte (rot markiert). Sie wurden nicht verändert.</div>` : ""}
+    ${(res.unsupportedRules || []).length ? `<div class="hint">Vom Solver nicht berücksichtigt: ${res.unsupportedRules.map(esc).join(", ")}</div>` : ""}
+    ${soft.length ? `<details class="hint"><summary>${soft.length} Soll-Verstöße</summary>${soft.slice(0, 40).map(v => esc(v.msg)).join("<br>")}</details>` : `<div class="msg ok">Keine Soll-Verstöße.</div>`}
+    <div class="hint">Gefällt der Vorschlag nicht: „Rückgängig“ stellt den Stand vor der Planung wieder her.</div>`;
+}
+async function runSolver() {
+  if (!(await solverStatus())) {
+    $("#solverFile").open = true; $("#optStart").disabled = false; $("#optStop").hidden = true;
+    $("#optReport").innerHTML = `<div class="msg bad">Der Solver läuft auf diesem PC nicht. Bitte „Solver starten“ ausführen (siehe Anleitung) oder über Dateien rechnen.</div>`;
+    return;
+  }
+  optRunning = true; solverAbort = new AbortController();
+  const secs = +$("#optSeconds").value, t0 = Date.now();
+  const timer = setInterval(() => { $("#optProgress").textContent = `Solver rechnet … ${Math.round((Date.now() - t0) / 1000)} von höchstens ${secs} s`; }, 500);
+  try {
+    const r = await fetch(SOLVER_URL + "/solve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(solverJob()), signal: solverAbort.signal });
+    const res = await r.json();
+    if (res.error) throw new Error(res.error);
+    applySolverResult(res);
+  } catch (e) {
+    $("#optReport").innerHTML = e.name === "AbortError" ? "<b>Abgebrochen.</b> Der Plan wurde nicht verändert." : `<div class="msg bad">Fehler beim Solver: ${esc(e.message)}</div>`;
+  } finally {
+    clearInterval(timer); optRunning = false; solverAbort = null;
+    $("#optProgress").textContent = ""; $("#optStart").disabled = false; $("#optStop").hidden = true;
+  }
+}
+$("#optEngine").onchange = () => {
+  const solver = $("#optEngine").value === "solver";
+  $("#optSecLabel").textContent = solver ? "Rechenzeit höchstens" : "Verbessern für";
+  $("#solverFile").hidden = !solver; solverStatus();
+};
+$("#btnJobExport").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(solverJob())], { type: "application/json" }));
+  a.download = "planungsauftrag.json"; a.click(); URL.revokeObjectURL(a.href);
+};
+$("#btnResultImport").onclick = () => $("#resultFile").click();
+$("#resultFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = "";
+  try { applySolverResult(JSON.parse(await f.text())); } catch (err) { $("#optReport").innerHTML = `<div class="msg bad">${esc(err.message)}</div>`; }
+};
+$("#btnOptimize").onclick = () => { $("#optPanel").hidden = !$("#optPanel").hidden; if (!$("#optPanel").hidden) $("#optEngine").onchange(); };
 $("#optStart").onclick = () => {
   if (optRunning) return;
   $("#optStart").disabled = true; $("#optStop").hidden = false; $("#optReport").innerHTML = "";
-  runOptimizer({ rebuild: $("#optMode").value === "rebuild", seconds: +$("#optSeconds").value });
+  if ($("#optEngine").value === "solver") runSolver();
+  else runOptimizer({ rebuild: $("#optMode").value === "rebuild", seconds: +$("#optSeconds").value });
 };
-$("#optStop").onclick = () => { optCancel = true; };
+$("#optStop").onclick = () => { optCancel = true; if (solverAbort) solverAbort.abort(); };
 
 // Fixieren per Klick auf eine gesteckte Stunde
 $("#cal").addEventListener("click", e => {
