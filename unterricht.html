@@ -108,6 +108,10 @@ dialog::backdrop { background:rgba(15,23,42,.4); }
 .membergrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px,1fr)); gap:4px; max-height:50vh; overflow:auto; margin:8px 0; }
 .badge { display:inline-block; min-width:20px; padding:0 6px; border-radius:999px; background:var(--abs); color:#fff; font-size:12px; font-weight:700; }
 .badge[hidden] { display:none; }
+.tile.locked { outline:2px dashed #94a3b8; outline-offset:-4px; }
+.tile .gr { position:absolute; bottom:5px; right:8px; font-size:20px; font-weight:800; color:#1e40af; pointer-events:none; }
+.gtable th.click, .gtable td.gcell { cursor:pointer; } .gtable td.gcell:hover { background:#eef4ff; }
+.gtable td.gcell { min-width:44px; font-weight:600; }
 .tile2.zero { opacity:.45; }
 .warnbox { background:#fff7ed; border:1px solid #fdba74; border-radius:12px; padding:10px 12px; margin-bottom:12px; }
 .okbox { background:#f0fdf4; border:1px solid #86efac; border-radius:12px; padding:10px 12px; margin-bottom:8px; }
@@ -195,6 +199,8 @@ input[type=date] { border:1px solid var(--line); border-radius:10px; padding:7px
     <button data-tab="me" class="on">Mein Plan</button>
     <button data-tab="others">Pläne ansehen</button>
     <button data-tab="stats">Auswertung</button>
+    <button data-tab="grades">Noten</button>
+    <button data-tab="kl" id="klTabBtn" hidden>Klassenleitung</button>
     <button data-tab="conf">Konflikte <span id="confBadge" class="badge" hidden></span></button>
     <button data-tab="data">Daten</button>
   </nav>
@@ -261,6 +267,9 @@ input[type=date] { border:1px solid var(--line); border-radius:10px; padding:7px
     <div id="report"></div>
   </section>
 
+  <section id="tab-grades" hidden><div id="gradesWrap"></div></section>
+  <section id="tab-kl" hidden><div id="klWrap"></div></section>
+
   <section id="tab-conf" hidden>
     <div class="panel">
       <h2>Konflikte</h2>
@@ -280,6 +289,11 @@ input[type=date] { border:1px solid var(--line); border-radius:10px; padding:7px
         <label class="hint">Abgleich alle <select id="syncMin"><option value="5">5 Minuten</option><option value="15">15 Minuten</option><option value="30">30 Minuten</option><option value="60">60 Minuten</option></select></label>
       </div>
       <div id="folderFiles" style="margin-top:8px"></div>
+    </div>
+    <div class="panel">
+      <h2>Persönlicher Schlüssel und Rollen</h2>
+      <p class="hint">Der persönliche Schlüssel unterschreibt Ihre Einträge (niemand kann in Ihrem Namen schreiben) und verschlüsselt Ihre Noten. Rollen: Lehrkraft (alle), Klassenleitung (Fehlzeiten ihrer Klassen ändern und entschuldigen, Krankmeldungen), Schulsozialarbeit (Klassenbuch und Berichte ansehen), Schulleitung (Fehlzeiten aller Klassen ändern), Verwaltung (Krankmeldungen eintragen), Administration (Rollen vergeben, Schlüssel bestätigen, Noten freigeben und übergeben).</p>
+      <div id="keysWrap"></div>
     </div>
     <div class="panel">
       <h2>Stundenplan</h2>
@@ -321,6 +335,7 @@ input[type=date] { border:1px solid var(--line); border-radius:10px; padding:7px
 "use strict";
 
 // ---------- Hilfen ----------
+const KEYS_KEY = "unterricht-schluessel-v1", ROLES_KEY = "unterricht-rollen-v1", TRUST_KEY = "unterricht-vertrauen-v1", VERIFIED_KEY = "unterricht-geprueft-v1";
 const PLAN_KEY = "unterricht-plan-v1", DOKU_KEY = "unterricht-doku-v1", ME_KEY = "unterricht-ich", SHARED_KEY = "unterricht-gemeinsam-v1", DRAFT_KEY = "unterricht-entwurf-v1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr"], DAY_NAMES = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag"];
 const PX = 1.1; // Pixel pro Minute
@@ -389,7 +404,7 @@ const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); retu
 // stehen, damit der Abgleich sie nicht wiederherstellt. members[Kurs] = { ids, by, savedAt }, res[Konflikt] = { choice, text, by, savedAt }.
 let plan = load(PLAN_KEY, null);
 let doku = load(DOKU_KEY, null) || {};
-doku.version = 2; doku.docs ||= {}; doku.members ||= {}; doku.res ||= {}; doku.history ||= {}; doku.tags ||= structuredClone(DEFAULT_TAGS); doku.syncMin ||= 5;
+doku.version = 3; doku.docs ||= {}; doku.members ||= {}; doku.res ||= {}; doku.over ||= {}; doku.sick ||= {}; doku.grades ||= {}; doku.grants ||= {}; doku.history ||= {}; doku.tags ||= structuredClone(DEFAULT_TAGS); doku.syncMin ||= 5;
 for (const [k, v] of Object.entries(doku.members)) if (Array.isArray(v)) doku.members[k] = { ids: v, savedAt: 1 };
 let shared = load(SHARED_KEY, {}); // { Kürzel: { docs, members, res, savedAt, file } } aus dem gemeinsamen Ordner
 let me = localStorage.getItem(ME_KEY) || "";
@@ -402,6 +417,117 @@ let saveTimer = null;
 function saveDoku() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 250); }
 function saveNow() { clearTimeout(saveTimer); if (!store(DOKU_KEY, doku)) toast("Speicher des Browsers ist voll!"); }
 
+// ---------- Schlüssel, Unterschriften, Verschlüsselung ----------
+// Jede Person hat ein Schlüsselpaar (Unterschreiben + Verschlüsseln). Der private Teil liegt mit ihrem Passwort
+// verschlüsselt in klassenbuch/schluessel/KÜRZEL.json. Noten werden mit einem zufälligen Schlüssel je Kurs
+// verschlüsselt, der nur für die Lehrkraft und die Admins verpackt wird. Die Rollenliste unterschreibt ein Admin.
+const te = new TextEncoder(), td = new TextDecoder();
+const b64 = buf => { const a = new Uint8Array(buf); let s = ""; for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode(...a.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const EC = { name: "ECDSA", namedCurve: "P-256" }, DH = { name: "ECDH", namedCurve: "P-256" }, SIG = { name: "ECDSA", hash: "SHA-256" };
+const pubOf = j => ({ kty: j.kty, crv: j.crv, x: j.x, y: j.y });
+const hasCrypto = !!(window.crypto && crypto.subtle);
+async function pwKey(pw, salt) {
+  const base = await crypto.subtle.importKey("raw", te.encode(pw), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 250000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function aesEnc(key, obj) { const iv = crypto.getRandomValues(new Uint8Array(12)); return { iv: b64(iv), ct: b64(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, te.encode(JSON.stringify(obj)))) }; }
+async function aesDec(key, o) { return JSON.parse(td.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(o.iv) }, key, unb64(o.ct)))); }
+async function fingerprint(signPub, encPub) {
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", te.encode([signPub.x, signPub.y, encPub.x, encPub.y].join("."))));
+  return [...h.slice(0, 8)].map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase().match(/..../g).join("-");
+}
+async function createKeyFile(short, pw) {
+  const s = await crypto.subtle.generateKey(EC, true, ["sign", "verify"]), e = await crypto.subtle.generateKey(DH, true, ["deriveKey"]);
+  const signPub = pubOf(await crypto.subtle.exportKey("jwk", s.publicKey)), encPub = pubOf(await crypto.subtle.exportKey("jwk", e.publicKey));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const priv = await aesEnc(await pwKey(pw, salt), { sign: await crypto.subtle.exportKey("jwk", s.privateKey), enc: await crypto.subtle.exportKey("jwk", e.privateKey) });
+  return { app: "unterricht-schluessel", owner: short, signPub, encPub, fp: await fingerprint(signPub, encPub), salt: b64(salt), priv, savedAt: Date.now() };
+}
+async function openKeyFile(kf, pw) {
+  const p = await aesDec(await pwKey(pw, unb64(kf.salt)), kf.priv);
+  return { short: kf.owner, fp: kf.fp, signPub: kf.signPub, encPub: kf.encPub,
+    signPriv: await crypto.subtle.importKey("jwk", p.sign, EC, false, ["sign"]),
+    encPriv: await crypto.subtle.importKey("jwk", p.enc, DH, false, ["deriveKey"]) };
+}
+async function rekeyFile(kf, oldPw, newPw) {
+  const p = await aesDec(await pwKey(oldPw, unb64(kf.salt)), kf.priv), salt = crypto.getRandomValues(new Uint8Array(16));
+  return { ...kf, salt: b64(salt), priv: await aesEnc(await pwKey(newPw, salt), p), savedAt: Date.now() };
+}
+async function signStr(str) { return b64(await crypto.subtle.sign(SIG, ident.signPriv, te.encode(str))); }
+async function verifyStr(str, sig, signPub) {
+  try { const k = await crypto.subtle.importKey("jwk", signPub, EC, false, ["verify"]); return await crypto.subtle.verify(SIG, k, unb64(sig), te.encode(str)); } catch { return false; }
+}
+async function wrapFor(encPub, raw) {
+  const eph = await crypto.subtle.generateKey(DH, true, ["deriveKey"]);
+  const pub = await crypto.subtle.importKey("jwk", encPub, DH, false, []);
+  const k = await crypto.subtle.deriveKey({ name: "ECDH", public: pub }, eph.privateKey, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return { epk: pubOf(await crypto.subtle.exportKey("jwk", eph.publicKey)), iv: b64(iv), ct: b64(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, raw)) };
+}
+async function unwrapWith(w, encPriv) {
+  const pub = await crypto.subtle.importKey("jwk", w.epk, DH, false, []);
+  const k = await crypto.subtle.deriveKey({ name: "ECDH", public: pub }, encPriv, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(w.iv) }, k, unb64(w.ct)));
+}
+// Daten für mehrere Empfänger verschlüsseln. raw = Inhaltsschlüssel (bleibt je Kurs gleich, damit Freigaben gültig bleiben)
+async function seal(obj, recipients, raw) {
+  raw ||= crypto.getRandomValues(new Uint8Array(32));
+  const body = await aesEnc(await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]), obj);
+  const keys = {};
+  for (const [s, pub] of Object.entries(recipients)) if (pub) keys[s] = await wrapFor(pub, raw);
+  return { sealed: { ...body, keys }, raw };
+}
+async function openWithRaw(blob, raw) { return aesDec(await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]), blob); }
+async function unseal(blob) {
+  if (!ident || !blob?.keys?.[ident.short]) return null;
+  const raw = await unwrapWith(blob.keys[ident.short], ident.encPriv);
+  return { obj: await openWithRaw(blob, raw), raw };
+}
+
+// ---------- Personen und Rollen ----------
+const ROLE_NAMES = { kl: "Klassenleitung", ssa: "Schulsozialarbeit", sl: "Schulleitung", verw: "Verwaltung", admin: "Administration" };
+let ident = null;                      // entsperrter eigener Schlüssel (nur im Speicher)
+let keyFiles = load(KEYS_KEY, {});     // öffentliche Schlüssel aller Personen (aus dem Ordner)
+let roles = load(ROLES_KEY, null);     // geprüfte Rollenliste { people: { Kürzel: { name, roles, classes, fp, signPub, encPub } }, by, savedAt }
+let rolesState = roles ? "ok" : "none", rolesMsg = "";
+let verified = load(VERIFIED_KEY, {}); // Kürzel → Unterschrift der Datei gültig?
+const rolesOn = () => !!roles;
+const personOf = short => roles?.people?.[short];
+function hasRole(short, role, classId) {
+  const p = personOf(short); if (!p || !(p.roles || []).includes(role)) return false;
+  return role !== "kl" || !classId || (p.classes || []).includes(classId);
+}
+const isAdmin = s => hasRole(s, "admin");
+// Einträge einer Person gelten als echt, wenn ihre Datei mit dem bestätigten Schlüssel unterschrieben ist (ohne Rollenliste: alle)
+const trusted = short => !rolesOn() || verified[short] === true;
+const canOverride = (short, classId) => trusted(short) && (hasRole(short, "kl", classId) || hasRole(short, "sl") || isAdmin(short));
+const canSick = (short, classId) => trusted(short) && (hasRole(short, "verw") || hasRole(short, "kl", classId) || hasRole(short, "sl") || isAdmin(short));
+const mayOverride = classId => !!ident && rolesOn() && (hasRole(ident.short, "kl", classId) || hasRole(ident.short, "sl") || isAdmin(ident.short));
+const maySick = classId => !!ident && rolesOn() && (hasRole(ident.short, "verw") || hasRole(ident.short, "kl", classId) || hasRole(ident.short, "sl") || isAdmin(ident.short));
+const adminPubs = () => Object.fromEntries(Object.entries(roles?.people || {}).filter(([, p]) => (p.roles || []).includes("admin") && p.encPub).map(([s, p]) => [s, p.encPub]));
+// Rollenliste prüfen: unterschrieben von einem Admin, den dieses Gerät schon kennt (beim ersten Mal: von einem Admin der Liste selbst)
+async function acceptRoles(file) {
+  if (!file?.payload || !file.sig) return { ok: false, msg: "Rollenliste ohne Unterschrift" };
+  let p; try { p = JSON.parse(file.payload); } catch { return { ok: false, msg: "Rollenliste beschädigt" }; }
+  const trust = load(TRUST_KEY, null);
+  const signer = trust ? trust.admins[p.by] : p.people?.[p.by]?.roles?.includes("admin") ? p.people[p.by].signPub : null;
+  if (!signer) return { ok: false, msg: `Rollenliste ist von ${p.by || "?"} unterschrieben, der auf diesem Gerät nicht als Admin bekannt ist` };
+  if (!await verifyStr(file.payload, file.sig, signer)) return { ok: false, msg: "Unterschrift der Rollenliste ist ungültig (Datei wurde verändert)" };
+  if (roles && (p.savedAt || 0) < (roles.savedAt || 0)) return { ok: false, msg: "Rollenliste ist älter als die bekannte", old: true };
+  store(TRUST_KEY, { admins: Object.fromEntries(Object.entries(p.people || {}).filter(([, x]) => (x.roles || []).includes("admin")).map(([s, x]) => [s, x.signPub])), since: trust?.since || Date.now() });
+  return { ok: true, p };
+}
+async function writeRoles(people) {
+  const payload = JSON.stringify({ people, by: ident.short, savedAt: Date.now() });
+  const file = { app: "unterricht-rollen", payload, sig: await signStr(payload) };
+  const r = await acceptRoles(file);
+  if (!r.ok) throw new Error(r.msg);
+  roles = r.p; rolesState = "ok"; store(ROLES_KEY, roles);
+  pendingRoles = file; scheduleSync(200);
+}
+let pendingRoles = null;
+
 // ---------- Plandaten lesen ----------
 const byId = (arr, id) => (arr || []).find(x => x.id === id);
 const teacher = id => byId(plan?.teachers, id), klass = id => byId(plan?.classes, id), room = id => byId(plan?.rooms, id), course = id => byId(plan?.courses, id), student = id => byId(plan?.students, id);
@@ -409,7 +535,8 @@ const subjectShort = name => (plan.subjects || []).find(s => s.name === name)?.s
 const farbeVon = c => { const f = (plan.subjects || []).find(s => s.name === c.subject); return fachFarbe(c.subject, f?.short, f?.color); };
 const classNames = c => c.classIds.map(id => klass(id)?.name).filter(Boolean).join("/");
 const courseName = c => c ? `${c.subject} ${classNames(c)}` : "?";
-const myShort = () => teacher(me)?.short || "";
+const myShort = () => String(me).startsWith("p:") ? me.slice(2) : teacher(me)?.short || "";
+const myName = () => teacher(me)?.name || personOf(myShort())?.name || myShort();
 const teacherByShort = s => plan?.teachers.find(t => t.short === s);
 function slotOf(l) {
   const dep = byId(plan.departments, l.deptId);
@@ -421,7 +548,14 @@ const byName = (a, b) => sortName(a).localeCompare(sortName(b), "de");
 // Neuester Stand gewinnt (je Eintrag), egal von welchem Gerät oder aus welcher Datei
 const newer = (a, b) => !a ? b : !b ? a : (a.savedAt || 0) >= (b.savedAt || 0) ? a : b;
 function sharedGet(field, k) { let v = doku[field][k]; for (const sh of Object.values(shared)) v = newer(v, sh[field]?.[k]); return v; }
-const getDoc = k => { const d = sharedGet("docs", k); return d && !d.deleted ? d : null; };
+const getDoc = k => {
+  const d = sharedGet("docs", k); if (!d || d.deleted) return null;
+  const o = overIdx().get(k); if (!o) return d;
+  // Änderungen der Klassenleitung haben Vorrang
+  const c = structuredClone(d); c.locked = {};
+  for (const [sid, x] of o) { if (x.att) c.att[sid] = x.att; else delete c.att[sid]; c.locked[sid] = x.by; }
+  return c;
+};
 function allKeys(field) { const ks = new Set(Object.keys(doku[field])); for (const sh of Object.values(shared)) Object.keys(sh[field] || {}).forEach(k => ks.add(k)); return ks; }
 function allDocs() { const out = []; for (const k of allKeys("docs")) { const d = getDoc(k); if (d) out.push([k, d]); } return out; }
 
@@ -612,7 +746,8 @@ let lastBlocks = [];
 function renderMe() {
   $("#noPlan").hidden = !!plan;
   if (!plan) { $("#meWrap").innerHTML = ""; return; }
-  if (!me || !teacher(me)) { $("#meWrap").innerHTML = `<div class="panel">Bitte oben rechts auswählen, wer Sie sind.</div>`; return; }
+  if (!me) { $("#meWrap").innerHTML = `<div class="panel">Bitte oben rechts auswählen, wer Sie sind.</div>`; return; }
+  if (!teacher(me)) { $("#meWrap").innerHTML = `<div class="panel">Sie haben keinen eigenen Stundenplan. Pläne, Klassenbuch und Berichte finden Sie unter „Pläne ansehen“ und „Auswertung“${klClasses().length ? ", Krankmeldungen und Fehlzeiten unter „Klassenleitung“" : ""}.</div>`; return; }
   const items = itemsFor("teacher", me);
   const open = findConflicts().filter(c => c.open && involvesMe(c)).length;
   $("#meWrap").innerHTML = (open ? `<div class="warnbox no-print">⚠️ ${open === 1 ? "Ein Kind sitzt" : open + " Kinder sitzen"} laut Kurslisten zur selben Zeit in einem Ihrer Kurse und in einem anderen Kurs. <button data-tab="conf">Konflikte ansehen</button></div>` : "")
@@ -653,18 +788,23 @@ function renderTop() {
   const sel = $("#meSel");
   if (!plan) { sel.innerHTML = `<option>– keine Plandatei –</option>`; sel.disabled = true; return; }
   sel.disabled = false;
-  sel.innerHTML = `<option value="">– bitte wählen –</option>` + [...plan.teachers].sort((a, b) => a.short.localeCompare(b.short, "de")).map(t => `<option value="${t.id}" ${t.id === me ? "selected" : ""}>${esc(t.short)} – ${esc(t.name)}</option>`).join("");
+  const extra = Object.entries(roles?.people || {}).filter(([s]) => !teacherByShort(s));
+  sel.innerHTML = `<option value="">– bitte wählen –</option>` + [...plan.teachers].sort((a, b) => a.short.localeCompare(b.short, "de")).map(t => `<option value="${t.id}" ${t.id === me ? "selected" : ""}>${esc(t.short)} – ${esc(t.name)}</option>`).join("")
+    + (extra.length ? `<optgroup label="Weitere Personen">${extra.map(([s, p]) => `<option value="p:${esc(s)}" ${"p:" + s === me ? "selected" : ""}>${esc(s)} – ${esc(p.name || "")}</option>`).join("")}</optgroup>` : "");
   updateBadge();
 }
 function render() {
   renderTop(); renderSync();
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
-  for (const t of ["me", "others", "stats", "conf", "data"]) $("#tab-" + t).hidden = t !== tab;
+  $("#klTabBtn").hidden = !(plan && klClasses().length);
+  for (const t of ["me", "others", "stats", "grades", "kl", "conf", "data"]) $("#tab-" + t).hidden = t !== tab;
+  if (tab === "grades") renderGrades();
+  if (tab === "kl") renderKl();
   if (tab === "me") renderMe();
   if (tab === "others") renderOthers();
   if (tab === "stats") renderStats();
   if (tab === "conf") renderConf();
-  if (tab === "data") renderData();
+  if (tab === "data") { renderData(); renderKeys(); }
 }
 
 // ---------- Dokumentationsblatt ----------
@@ -675,13 +815,25 @@ function openDoc(date, block) {
   const orig = {};
   keys.forEach(k => { const d = getDoc(k); if (d) orig[k] = structuredClone(d); });
   cur = { date, block, keys, part: 0, tool: null, mins: 10, sel: new Set(), orig, draft: structuredClone(orig) };
+  cur.sick = sickOn(date);
   const saved = load(DRAFT_KEY, null);
   if (saved && saved.k0 === keys[0] && saved.me === me) { cur.draft = saved.draft; setTimeout(() => toast("Nicht bestätigte Eingaben wiederhergestellt"), 200); }
+  else if (!cur.draft[keys[0]] && cur.sick.size) {
+    // Krankmeldungen der Verwaltung oder Klassenleitung schon als entschuldigt fehlend vormerken
+    const members = new Set(membersOf(block.c).map(s => s.id)), d = curDoc();
+    for (const [sid] of cur.sick) if (members.has(sid)) d.att[sid] = { st: "absent", min: 0, exc: true, sick: true };
+  }
+  ensureGBook();
   $("#doc").hidden = false;
   document.body.style.overflow = "hidden";
   renderDoc();
 }
-const draftChanged = () => !!cur && cur.keys.some(k => sig(cur.draft[k]) !== sig(cur.orig[k]));
+const draftChanged = () => !!cur && (cur.gchanged || cur.keys.some(k => sig(cur.draft[k]) !== sig(cur.orig[k])));
+function ensureGBook() {
+  if (!cur || !ident || cur.gbook) return;
+  cur.gbook = structuredClone(myBook(cur.block.c.id, false)?.data || emptyBook());
+  cur.gcol = cur.gbook.cols.find(c => c.docKey === cur.keys[0])?.id || null;
+}
 function closeDoc() { localStorage.removeItem(DRAFT_KEY); $("#doc").hidden = true; document.body.style.overflow = ""; cur = null; if ($("#dlg").open) $("#dlg").close(); render(); }
 function requestClose() { if (!draftChanged()) closeDoc(); else showSummary(); }
 function discard() { if (confirm("Alle Änderungen an dieser Stunde verwerfen?")) closeDoc(); }
@@ -691,8 +843,11 @@ function commit() {
     const d = cur.draft[k], o = cur.orig[k];
     if (sig(d) === sig(o)) continue;
     if (o) { doku.history[k] = [{ at: now, doc: o }, ...(doku.history[k] || [])].slice(0, 5); }
-    doku.docs[k] = hasContent(d) ? Object.assign(structuredClone(d), { by, savedAt: now }) : { deleted: true, by, savedAt: now, date: cur.date, courseId: cur.block.c.id };
+    const clean = hasContent(d) ? Object.assign(structuredClone(d), { by, savedAt: now }) : null;
+    if (clean) delete clean.locked;
+    doku.docs[k] = clean || { deleted: true, by, savedAt: now, date: cur.date, courseId: cur.block.c.id };
   }
+  if (cur.gchanged && ident) { const gk = gKey(ident.short, cur.block.c.id); myBook(cur.block.c.id).data = cur.gbook; saveBook(gk); }
   saveNow(); closeDoc(); toast(dir ? "Gespeichert, wird in den gemeinsamen Ordner geschrieben" : "Gespeichert"); scheduleSync(1500);
 }
 function curKeys() {
@@ -780,8 +935,11 @@ function renderDoc() {
       ${cur.tool === "late" || cur.tool === "left" ? `<div class="mins">Minuten: ${[5, 10, 15, 20, 30, 45].map(m => `<button data-mins="${m}" class="${cur.mins === m ? "on" : ""}">${m}</button>`).join("")}</div>` : ""}
       <p class="helpline">${cur.tool ? `<b>${esc(tools.find(t => t.id === cur.tool)?.label)}</b> ist aktiv: Namen antippen oder mit dem Finger über mehrere Namen ziehen. Nochmal antippen nimmt es wieder weg.` : `Erst einen Knopf wählen und dann über die Namen wischen, oder erst Namen markieren (antippen oder darüber ziehen) und dann den Knopf drücken.`}${mode === "block" ? " Fehlt jemand nur in einer der Stunden: „Einzeln bearbeiten“." : ""}</p>
       <div class="matrix" id="matrix">${members.map(s => tileHtml(s, d)).join("") || `<div class="hint">Keine Schüler:innen in diesem Kurs. Über „Kursliste“ hinzufügen.</div>`}</div>
+      ${cur.sick?.size ? `<p class="hint">🤒 krank gemeldet: ${[...cur.sick.values()].filter(x => members.some(s => s.id === x.sid)).map(x => esc(student(x.sid)?.name) + (x.note ? " (" + esc(x.note) + ")" : "")).join(", ") || "–"}</p>` : ""}
+      ${Object.keys(d.locked || {}).length ? `<p class="hint">🔒 = von der Klassenleitung geändert, hier nicht änderbar.</p>` : ""}
       <div class="counts"><span>Schüler:innen: <b>${members.length}</b></span><span>anwesend: <b>${members.length - (cnt.absent || 0)}</b></span><span>fehlen: <b>${cnt.absent || 0}</b></span><span>verspätet: <b>${cnt.late || 0}</b></span><span>früher weg: <b>${cnt.left || 0}</b></span></div>
     </div>
+    ${gradePanel(members)}
   </div>`;
 }
 function attText(a, d, long) {
@@ -797,7 +955,8 @@ function tileHtml(s, d) {
   const parts = s.name.trim().split(/\s+/);
   const first = parts.length > 1 ? parts.slice(0, -1).join(" ") : s.name, last = parts.length > 1 ? parts[parts.length - 1] : "";
   const badges = m.map(id => doku.tags.find(t => t.id === id)?.icon || "").join("") + (note ? "✎" : "");
-  return `<div class="tile ${a ? a.st : ""} ${cur.sel.has(s.id) ? "sel" : ""}" data-sid="${s.id}" title="${esc(s.name + (note ? "\nNotiz: " + note : ""))}">${a ? `<span class="st">${esc(attText(a, d))}</span>` : ""}<div class="nm">${esc(first)}</div><div class="ln">${esc(last)}</div><div class="badges">${badges}</div></div>`;
+  const lockedBy = d.locked?.[s.id], sick = cur.sick?.has(s.id);
+  return `<div class="tile ${a ? a.st : ""} ${lockedBy ? "locked" : ""} ${cur.sel.has(s.id) ? "sel" : ""}" data-sid="${s.id}" title="${esc(s.name + (note ? "\nNotiz: " + note : ""))}">${a ? `<span class="st">${esc(attText(a, d))}</span>` : ""}<div class="nm">${esc(first)}</div><div class="ln">${esc(last)}</div><div class="badges">${lockedBy ? "🔒" : ""}${sick ? "🤒" : ""}${badges}</div></div>`;
 }
 function refreshTile(sid) {
   const d = curDoc(false) || emptyDoc(), s = student(sid), el = document.querySelector(`.tile[data-sid="${sid}"]`);
@@ -811,6 +970,7 @@ function has(d, tool, sid) {
   return false;
 }
 function apply(d, tool, sid, on) {
+  if (d.locked?.[sid] && (tool === "present" || tool === "absent" || tool === "late" || tool === "left" || tool === "excused")) { if (!apply.warned) { toast("Von der Klassenleitung festgelegt – hier nicht änderbar"); apply.warned = true; setTimeout(() => apply.warned = false, 3000); } return; }
   if (tool === "present") { if (on) delete d.att[sid]; return; }
   if (tool === "absent" || tool === "late" || tool === "left") {
     if (on) d.att[sid] = { st: tool, min: tool === "absent" ? 0 : cur.mins, exc: d.att[sid]?.exc || false };
@@ -835,7 +995,13 @@ function changed() {
 let paint = null;
 function paintTile(el) {
   const sid = el.dataset.sid;
-  if (paint.seen.has(sid)) return;
+  if (paint.mode === "grade") {
+    const gs = el.dataset.gsid; if (!gs || paint.seen.has("g" + gs)) return; paint.seen.add("g" + gs);
+    const m = cur.gbook.marks[cur.gcol] ||= {};
+    if (paint.on && cur.gtool) m[gs] = cur.gtool; else delete m[gs];
+    cur.gchanged = true; el.querySelector(".gr").textContent = m[gs] || ""; changed(); return;
+  }
+  if (!sid || paint.seen.has(sid)) return;
   paint.seen.add(sid);
   if (paint.mode === "select") { paint.on ? cur.sel.add(sid) : cur.sel.delete(sid); el.classList.toggle("sel", paint.on); return; }
   apply(curDoc(), paint.tool, sid, paint.on);
@@ -846,6 +1012,12 @@ function onDown(e) {
   if (!el || !cur) return;
   e.preventDefault();
   const sid = el.dataset.sid;
+  if (el.dataset.gsid) {
+    if (cur.gtool == null) { toast("Erst oben eine Note wählen"); return; }
+    const m = cur.gbook.marks[cur.gcol] ||= {};
+    paint = { mode: "grade", on: m[el.dataset.gsid] !== cur.gtool, seen: new Set() };
+    paintTile(el); return;
+  }
   if (cur.tool === "detail") { editStudent(curKeys().key, sid, renderDoc); return; }
   if (cur.tool) { const d = curDoc(false) || emptyDoc(); paint = { mode: "tool", tool: cur.tool, on: !has(d, cur.tool, sid), seen: new Set() }; }
   else paint = { mode: "select", on: !cur.sel.has(sid), seen: new Set() };
@@ -854,9 +1026,22 @@ function onDown(e) {
 function onMove(e) {
   if (!paint) return;
   const el = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".tile");
-  if (el) paintTile(el);
+  if (el && (paint.mode === "grade") === !!el.dataset.gsid) paintTile(el);
 }
-function onUp() { if (!paint) return; const wasTool = paint.mode === "tool"; paint = null; if (wasTool) renderDoc(); }
+function onUp() { if (!paint) return; const re = paint.mode !== "select"; paint = null; if (re) renderDoc(); }
+function gradePanel(members) {
+  if (!hasCrypto) return "";
+  if (!ident) return `<div class="panel"><div class="row"><h2 style="margin:0">Bewertung</h2><span class="spacer"></span><button data-act="${doku.keyfile?.owner === myShort() ? "unlock" : "newKey"}">🔒 ${doku.keyfile?.owner === myShort() ? "Schlüssel entsperren" : "Persönlichen Schlüssel anlegen"}, um Noten einzutragen</button></div></div>`;
+  ensureGBook();
+  const book = cur.gbook, here = book.cols.filter(c => c.docKey === cur.keys[0]), col = book.cols.find(c => c.id === cur.gcol);
+  return `<div class="panel"><div class="row"><h2 style="margin:0">Bewertung</h2><span class="hint">🔒 nur für Sie sichtbar</span><span class="spacer"></span>
+      ${here.map(c => `<button class="tool ${c.id === cur.gcol ? "on" : ""}" data-gpick="${c.id}">${esc(c.type)}${c.title ? ": " + esc(c.title) : ""}</button>`).join("")}
+      <button data-act="gNewHere">+ Bewertung in dieser Stunde</button></div>
+    ${col ? `<div class="tools">${SCALES[book.scale].map(g => `<button class="tool ${cur.gtool === g ? "on" : ""}" data-gtool="${g}">${g}</button>`).join("")}<button class="tool ${cur.gtool === "n.t." ? "on" : ""}" data-gtool="n.t.">n.t.</button><button class="tool ${cur.gtool === "" ? "on" : ""}" data-gtool="">– löschen</button></div>
+      <p class="helpline">Note wählen, dann Namen antippen oder darüberziehen.</p>
+      <div class="matrix" id="gmatrix">${members.map(s => { const p = s.name.trim().split(/\s+/); return `<div class="tile" data-gsid="${s.id}"><div class="nm">${esc(p.length > 1 ? p.slice(0, -1).join(" ") : s.name)}</div><div class="ln">${esc(p.length > 1 ? p[p.length - 1] : "")}</div><span class="gr">${esc(book.marks[col.id]?.[s.id] || "")}</span></div>`; }).join("")}</div>` : ""}
+  </div>`;
+}
 function toolClick(id) {
   if (id === "detail" && cur.sel.size === 1) { const sid = [...cur.sel][0]; cur.sel.clear(); editStudent(curKeys().key, sid, renderDoc); return; }
   if (cur.sel.size && id !== "detail") {
@@ -960,6 +1145,7 @@ function showSummary() {
   dlg.style.maxWidth = "680px";
   dlg.innerHTML = `<h2>Bitte prüfen</h2><p class="hint">${esc(courseName(cur.block.c))}, ${DAY_NAMES[cur.block.day]} ${deDate(cur.date)}. Stimmt alles? Ein Klick auf einen Eintrag ändert ihn. Erst mit „Bestätigen“ wird gespeichert.</p>
     ${summaryHtml(cur.keys, cur.draft, cur.orig, true)}
+    ${cur.gchanged ? `<div class="sum"><h3>Bewertung (🔒 nur für Sie)</h3>${cur.gbook.cols.filter(c => c.docKey === cur.keys[0]).map(c => `<div class="it"><span class="k">${esc(c.type)}${c.title ? " " + esc(c.title) : ""}</span><span class="v">${Object.entries(cur.gbook.marks[c.id] || {}).map(([sid, g]) => esc(student(sid)?.name || "?") + ": <b>" + esc(g) + "</b>").join(" · ") || "noch keine Noten"}</span></div>`).join("")}</div>` : ""}
     <div class="row" style="margin-top:12px"><button class="primary" data-s="ok">✓ Bestätigen und speichern</button><button data-s="back">Weiter bearbeiten</button><button data-s="drop">Änderungen verwerfen</button></div>`;
   dlg.onclick = e => {
     const t = e.target.closest("[data-s],[data-sumstudent],[data-sumfield]"); if (!t) return;
@@ -1212,8 +1398,16 @@ let dir = null, syncBusy = false, syncTimer = null, syncInterval = null;
 let sync = { state: "off", at: null, msg: "", files: [] };
 const canFolder = "showDirectoryPicker" in window;
 const fileOf = s => s.replace(/[^\wÄÖÜäöüß-]/g, "_") + ".json";
+function keyButton() {
+  if (!hasCrypto || !myShort()) return "";
+  if (ident) return ` <button data-act="lock" title="Schlüssel ${esc(ident.fp)} – klicken zum Sperren">🔓 ${esc(ident.short)}</button>`;
+  return doku.keyfile?.owner === myShort() ? ` <button data-act="unlock" title="Schlüssel entsperren (für Noten und Unterschrift)">🔒 entsperren</button>` : "";
+}
 function renderSync() {
   const el = $("#syncState"); if (!el) return;
+  renderSyncInner(el); el.insertAdjacentHTML("beforeend", keyButton());
+}
+function renderSyncInner(el) {
   if (!canFolder && !dir) { el.innerHTML = `<span class="hint" title="Dieser Browser kann keinen Ordner verbinden (Chrome oder Edge am PC nutzen). Einträge bleiben auf diesem Gerät.">nur auf diesem Gerät</span>`; return; }
   el.innerHTML = {
     off: `<button data-act="connect" title="Gemeinsamen Klassenbuch-Ordner verbinden">📁 Ordner verbinden</button>`,
@@ -1243,6 +1437,7 @@ async function restoreFolder() {
 function scheduleSync(ms) { if (!dir) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms); }
 function startInterval() { clearInterval(syncInterval); syncInterval = setInterval(() => syncNow(), doku.syncMin * 60000); }
 async function writeText(folder, name, text) { const w = await (await folder.getFileHandle(name, { create: true })).createWritable(); await w.write(text); await w.close(); }
+const FIELDS = ["docs", "members", "res", "over", "sick", "grades", "grants"];
 async function syncNow() {
   if (!dir || syncBusy) return;
   syncBusy = true; sync.state = "busy"; renderSync();
@@ -1257,31 +1452,61 @@ async function syncNow() {
     if (best && (!plan || plan.__file !== best.name || (plan.__mtime || 0) < best.f.lastModified)) {
       try { usePlan(JSON.parse(await best.f.text()), best.name, best.f.lastModified); } catch (e) { toast("Plandatei im Ordner fehlerhaft: " + e.message); }
     }
-    // 2) Dateien aller Lehrkräfte lesen
     const kb = await dir.getDirectoryHandle("klassenbuch", { create: true });
-    const next = {}, files = [];
+    // 2) Rollenliste und öffentliche Schlüssel
+    if (hasCrypto) {
+      if (pendingRoles) { await writeText(kb, "rollen.json", JSON.stringify(pendingRoles)); pendingRoles = null; }
+      try {
+        const rf = JSON.parse(await (await (await kb.getFileHandle("rollen.json")).getFile()).text());
+        const r = await acceptRoles(rf);
+        if (r.ok) { roles = r.p; rolesState = "ok"; rolesMsg = ""; store(ROLES_KEY, roles); }
+        else if (!r.old) { rolesState = "invalid"; rolesMsg = r.msg; }
+      } catch (e) { if (e.name !== "NotFoundError") { rolesState = "invalid"; rolesMsg = "Rollenliste nicht lesbar"; } }
+      const kd = await kb.getDirectoryHandle("schluessel", { create: true });
+      const kf = {};
+      for await (const [name, h] of kd.entries()) {
+        if (h.kind !== "file" || !name.endsWith(".json")) continue;
+        try { const d = JSON.parse(await (await h.getFile()).text()); if (d.owner && fileOf(d.owner) === name && d.signPub && d.encPub) kf[d.owner] = d; } catch { }
+      }
+      // eigener Schlüssel: neuer Stand dieses Geräts in den Ordner schreiben
+      const my = myShort(), own = doku.keyfile;
+      if (my && own?.owner === my && (!kf[my] || (kf[my].savedAt || 0) < (own.savedAt || 0))) { await writeText(kd, fileOf(my), JSON.stringify(own)); kf[my] = own; }
+      if (my && kf[my] && (!own || own.owner !== my || (own.savedAt || 0) < (kf[my].savedAt || 0))) doku.keyfile = kf[my];
+      keyFiles = Object.fromEntries(Object.entries(kf).map(([s, d]) => [s, { owner: s, fp: d.fp, signPub: d.signPub, encPub: d.encPub, savedAt: d.savedAt }]));
+      store(KEYS_KEY, keyFiles);
+    }
+    // 3) Dateien aller Personen lesen und Unterschriften prüfen
+    const next = {}, files = [], ver = {};
     for await (const [name, h] of kb.entries()) {
-      if (h.kind !== "file" || !name.endsWith(".json")) continue;
+      if (h.kind !== "file" || !name.endsWith(".json") || name === "rollen.json") continue;
       try {
         const f = await h.getFile(), data = JSON.parse(await f.text());
         if (!data.owner || !data.docs) throw new Error("kein Klassenbuch");
         if (fileOf(data.owner) !== name) throw new Error("Dateiname passt nicht zum Kürzel " + data.owner);
-        next[data.owner] = { docs: data.docs, members: data.members || {}, res: data.res || {}, savedAt: data.savedAt, file: name };
-        files.push({ name, owner: data.owner, mtime: f.lastModified, n: Object.values(data.docs).filter(d => !d.deleted).length });
+        let ok = null;
+        if (hasCrypto && rolesOn()) {
+          const reg = personOf(data.owner);
+          if (reg && data.sig) { const { sig, ...rest } = data; ok = await verifyStr(JSON.stringify(rest), sig, reg.signPub); } else ok = false;
+          ver[data.owner] = ok;
+        }
+        next[data.owner] = Object.fromEntries([...FIELDS.map(k => [k, data[k] || {}]), ["savedAt", data.savedAt], ["file", name]]);
+        files.push({ name, owner: data.owner, mtime: f.lastModified, n: Object.values(data.docs).filter(d => !d.deleted).length, ok });
       } catch (e) { files.push({ name, error: e.message }); }
     }
-    // 3) Eigene Datei: Einträge von anderen Geräten übernehmen, dann eigenen Stand schreiben (nur die eigene Datei!)
+    verified = ver; store(VERIFIED_KEY, verified);
+    // 4) Eigene Datei: Einträge von anderen Geräten übernehmen, dann eigenen Stand schreiben (nur die eigene Datei!)
     const my = myShort();
     if (my) {
-      const mine = next[my] || { docs: {}, members: {}, res: {} };
-      let needWrite = !next[my];
-      for (const field of ["docs", "members", "res"]) {
+      const mine = next[my] || {};
+      let needWrite = !next[my] || (rolesOn() && ident?.short === my && verified[my] !== true);
+      for (const field of FIELDS) {
         for (const [k, v] of Object.entries(mine[field] || {})) if ((v.savedAt || 0) > (doku[field][k]?.savedAt || 0)) doku[field][k] = v;
         for (const [k, v] of Object.entries(doku[field])) if (v.by === my && (v.savedAt || 0) > (mine[field]?.[k]?.savedAt || 0)) needWrite = true;
       }
       if (needWrite) {
         const pick = field => Object.fromEntries(Object.entries(doku[field]).filter(([, v]) => v.by === my));
-        const out = { app: "unterricht", version: 2, owner: my, ownerName: teacher(me)?.name || "", savedAt: Date.now(), docs: pick("docs"), members: pick("members"), res: pick("res") };
+        const out = { app: "unterricht", version: 3, owner: my, ownerName: myName(), savedAt: Date.now(), ...Object.fromEntries(FIELDS.map(f => [f, pick(f)])) };
+        if (ident?.short === my) out.sig = await signStr(JSON.stringify(out));
         const name = fileOf(my);
         // Vor dem Überschreiben einmal am Tag den bisherigen Stand sichern
         if (next[my]) {
@@ -1290,17 +1515,562 @@ async function syncNow() {
           if (!exists) await writeText(bk, bn, await (await (await kb.getFileHandle(name)).getFile()).text());
         }
         await writeText(kb, name, JSON.stringify(out));
-        next[my] = { docs: out.docs, members: out.members, res: out.res, savedAt: out.savedAt, file: name };
-        const f = files.find(x => x.name === name); if (f) Object.assign(f, { mtime: out.savedAt, n: Object.keys(out.docs).length }); else files.push({ name, owner: my, mtime: out.savedAt, n: Object.keys(out.docs).length });
+        next[my] = Object.fromEntries([...FIELDS.map(k => [k, out[k]]), ["savedAt", out.savedAt], ["file", name]]);
+        if (rolesOn()) verified[my] = !!out.sig && personOf(my)?.fp === ident?.fp;
+        const f = files.find(x => x.name === name), info = { name, owner: my, mtime: out.savedAt, n: Object.keys(out.docs).length, ok: rolesOn() ? verified[my] : null };
+        if (f) Object.assign(f, info); else files.push(info);
       }
       saveNow();
     }
-    shared = next;
-    store(SHARED_KEY, shared);
+    shared = next; overCache = null;
+    if (!store(SHARED_KEY, shared)) toast("Browser-Speicher voll: gemeinsamer Stand nur bis zum Schließen verfügbar");
     sync = { state: "ok", at: Date.now(), msg: "", files };
+    await loadGrades();
   } catch (e) { sync.state = "error"; sync.msg = e.message; }
   syncBusy = false;
   if (!cur) render(); else renderSync();
+}
+
+// ---------- Persönlicher Schlüssel: anlegen, entsperren ----------
+function askPassword({ title, text, confirm2 = false, remember = false }) {
+  return new Promise(res => {
+    const dlg = $("#dlg");
+    dlg.innerHTML = `<h2>${esc(title)}</h2><p class="hint">${text}</p>
+      <input type="password" id="pw1" placeholder="Passwort" style="width:100%" autocomplete="current-password">
+      ${confirm2 ? `<input type="password" id="pw2" placeholder="Passwort wiederholen" style="width:100%;margin-top:6px" autocomplete="new-password">` : ""}
+      ${remember ? `<label class="row" style="margin-top:8px"><input type="checkbox" id="pwKeep"> auf diesem Gerät angemeldet bleiben (nur am eigenen Dienstgerät)</label>` : ""}
+      <p id="pwMsg" class="warn"></p>
+      <div class="row"><button class="primary" data-p="ok">OK</button><button data-p="x">Abbrechen</button></div>`;
+    const done = v => { dlg.close(); res(v); };
+    dlg.onclick = e => {
+      const v = e.target.dataset.p; if (!v) return;
+      if (v === "x") return done(null);
+      const p1 = $("#pw1").value;
+      if (confirm2 && p1.length < 10) { $("#pwMsg").textContent = "Mindestens 10 Zeichen."; return; }
+      if (confirm2 && p1 !== $("#pw2").value) { $("#pwMsg").textContent = "Die Passwörter stimmen nicht überein."; return; }
+      done({ pw: p1, keep: !!$("#pwKeep")?.checked });
+    };
+    dlg.onkeydown = e => { if (e.key === "Enter") dlg.querySelector("[data-p=ok]").click(); };
+    dlg.showModal(); setTimeout(() => $("#pw1").focus(), 50);
+  });
+}
+async function createIdentity() {
+  const my = myShort(); if (!my) return toast("Bitte erst oben auswählen, wer Sie sind.");
+  const r = await askPassword({ title: "Persönlichen Schlüssel anlegen", text: "Mit diesem Passwort entsperren Sie Ihre Noten und unterschreiben Ihre Einträge. Es wird nirgends gespeichert. Vergessen Sie es, kann nur ein Admin Ihre Noten wiederherstellen.", confirm2: true });
+  if (!r) return;
+  doku.keyfile = await createKeyFile(my, r.pw); saveNow();
+  ident = await openKeyFile(doku.keyfile, r.pw);
+  toast("Schlüssel angelegt. Ein Admin muss ihn noch bestätigen."); scheduleSync(200); await loadGrades(); render();
+}
+async function unlockIdentity() {
+  const kf = doku.keyfile; if (!kf || kf.owner !== myShort()) return createIdentity();
+  for (let i = 0; i < 3; i++) {
+    const r = await askPassword({ title: "Schlüssel entsperren", text: `Persönlicher Schlüssel von ${esc(myName())} (${esc(kf.fp)}).`, remember: true });
+    if (!r) return;
+    try {
+      ident = await openKeyFile(kf, r.pw);
+      if (r.keep) await IDB.set("ident:" + ident.short, ident).catch(() => { });
+      await loadGrades(); scheduleSync(300); render(); return;
+    } catch { toast("Falsches Passwort"); }
+  }
+}
+async function lockIdentity() { if (ident) await IDB.set("ident:" + ident.short, null).catch(() => { }); ident = null; gb = {}; render(); }
+async function restoreIdentity() {
+  const my = myShort(); if (!my || !hasCrypto) return;
+  try { const k = await IDB.get("ident:" + my); if (k && k.fp === doku.keyfile?.fp) { ident = k; await loadGrades(); render(); } } catch { }
+}
+async function changePassword() {
+  const old = await askPassword({ title: "Altes Passwort", text: "Bitte das bisherige Passwort eingeben." }); if (!old) return;
+  const neu = await askPassword({ title: "Neues Passwort", text: "Mindestens 10 Zeichen.", confirm2: true }); if (!neu) return;
+  try { doku.keyfile = await rekeyFile(doku.keyfile, old.pw, neu.pw); saveNow(); scheduleSync(200); toast("Passwort geändert"); } catch { toast("Altes Passwort falsch"); }
+}
+
+// ---------- Noten ----------
+// Notenbuch je Kurs (entschlüsselt nur im Speicher): { scale, weights, cols:[{id,date,type,title,docKey}], marks:{col:{sid:note}}, notes:{col:{sid:text}} }
+const GRADE_TYPES = ["Mündlich", "Schriftlich", "Test", "Hausaufgabe", "Mitarbeit", "Sonstiges"];
+const SCALES = {
+  noten: ["1+", "1", "1-", "2+", "2", "2-", "3+", "3", "3-", "4+", "4", "4-", "5+", "5", "5-", "6"],
+  punkte: ["15", "14", "13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1", "0"]
+};
+const gradeNum = (g, scale) => {
+  if (g == null || g === "" || g === "n.t.") return null;
+  if (scale === "punkte") return +g;
+  const base = parseInt(g, 10); return base + (g.endsWith("+") ? -0.3 : g.endsWith("-") ? 0.3 : 0);
+};
+const fmtAvg = (v, scale) => v == null ? "–" : scale === "punkte" ? v.toFixed(1).replace(".", ",") : v.toFixed(2).replace(".", ",");
+let gb = {}; // Schlüssel "Kürzel|Kurs" → { data, raw, owner, cid, mode: "own"|"live"|"copy", grantBy, grantAt }
+const gKey = (owner, cid) => owner + "|" + cid;
+const emptyBook = () => ({ scale: "noten", weights: {}, cols: [], marks: {}, notes: {} });
+async function loadGrades() {
+  gb = {};
+  if (!ident) return;
+  const restore = {};
+  for (const k of allKeys("grants")) {
+    const g = sharedGet("grants", k);
+    if (!g || g.deleted || g.to !== ident.short || !trusted(g.by) || !isAdmin(g.by)) continue;
+    try {
+      if (g.mode === "restore" || g.mode === "live") {
+        const raw = await unwrapWith(g.wrapped, ident.encPriv);
+        if (g.mode === "restore") { restore[gKey(g.from, g.courseId)] = raw; continue; }
+        const blob = sharedGet("grades", gKey(g.from, g.courseId));
+        if (blob && !blob.deleted) gb["live:" + k] = { data: await openWithRaw(blob.sealed, raw), owner: g.from, cid: g.courseId, mode: "live", grantBy: g.by, grantAt: g.savedAt };
+      } else if (g.mode === "copy") {
+        const r = await unseal(g.sealed);
+        if (r) gb["copy:" + k] = { data: r.obj, owner: g.from, cid: g.courseId, mode: "copy", grantBy: g.by, grantAt: g.savedAt, students: g.students };
+      }
+    } catch { }
+  }
+  for (const k of allKeys("grades")) {
+    const g = sharedGet("grades", k);
+    if (!g || g.deleted || g.by !== ident.short) continue;
+    try {
+      let r = await unseal(g.sealed).catch(() => null);
+      if (!r && restore[k]) { r = { obj: await openWithRaw(g.sealed, restore[k]), raw: restore[k] }; gb[k] = { data: r.obj, raw: r.raw, owner: ident.short, cid: g.courseId, mode: "own" }; await saveBook(k); continue; }
+      if (r) gb[k] = { data: r.obj, raw: r.raw, owner: ident.short, cid: g.courseId, mode: "own" };
+    } catch { }
+  }
+}
+function myBook(cid, create = true) {
+  const k = gKey(ident.short, cid);
+  if (!gb[k] && create) gb[k] = { data: emptyBook(), raw: null, owner: ident.short, cid, mode: "own" };
+  return gb[k];
+}
+async function saveBook(k) {
+  const b = gb[k]; if (!b || b.mode !== "own") return;
+  const rec = { [ident.short]: ident.encPub, ...adminPubs() };
+  const { sealed, raw } = await seal(b.data, rec, b.raw);
+  b.raw = raw;
+  doku.grades[k] = { by: ident.short, courseId: b.cid, savedAt: Date.now(), sealed, admins: Object.keys(adminPubs()) };
+  saveNow(); scheduleSync(1500);
+}
+// Wenn Admins hinzukommen: Notenbücher für sie neu verpacken (Wiederherstellung)
+async function resealIfAdminsChanged() {
+  if (!ident) return;
+  const want = Object.keys(adminPubs()).sort().join(",");
+  for (const [k, b] of Object.entries(gb)) if (b.mode === "own" && (doku.grades[k]?.admins || []).sort().join(",") !== want) await saveBook(k);
+}
+function avgOf(book, sid) {
+  const by = {}; for (const c of book.cols) { const v = gradeNum(book.marks[c.id]?.[sid], book.scale); if (v != null) (by[c.type] ||= []).push(v); }
+  const types = Object.keys(by); if (!types.length) return { total: null, by: {} };
+  const avg = Object.fromEntries(types.map(t => [t, by[t].reduce((a, b) => a + b, 0) / by[t].length]));
+  const w = types.map(t => +(book.weights[t] ?? 1)); const ws = w.reduce((a, b) => a + b, 0);
+  return { total: ws ? types.reduce((s, t, i) => s + avg[t] * w[i], 0) / ws : null, by: avg };
+}
+
+// ---------- Text aus PDF lesen (für Ergebnis-PDFs der interaktiven Arbeitsblätter) ----------
+async function inflate(bytes) {
+  const out = new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate")));
+  return new Uint8Array(await out.arrayBuffer());
+}
+const latin1 = b => new TextDecoder("latin1").decode(b);
+function parseCMap(s) {
+  const map = {};
+  for (const blk of s.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) for (const m of blk[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g)) map[m[1].toUpperCase()] = hexUtf16(m[2]);
+  for (const blk of s.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
+    for (const m of blk[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(<[0-9a-fA-F]+>|\[[^\]]*\])/g)) {
+      const a = parseInt(m[1], 16), b = parseInt(m[2], 16), w = m[1].length;
+      if (m[3][0] === "[") { const list = [...m[3].matchAll(/<([0-9a-fA-F]+)>/g)].map(x => hexUtf16(x[1])); for (let i = a; i <= b; i++) map[i.toString(16).toUpperCase().padStart(w, "0")] = list[i - a] || ""; }
+      else { const start = parseInt(m[3].slice(1, -1), 16); for (let i = a; i <= b && i - a < 65536; i++) map[i.toString(16).toUpperCase().padStart(w, "0")] = String.fromCodePoint(start + i - a); }
+    }
+  }
+  map.__w = Object.keys(map)[0]?.length || 4;
+  return map;
+}
+function hexUtf16(h) { let s = ""; for (let i = 0; i + 3 < h.length + 1; i += 4) s += String.fromCharCode(parseInt(h.slice(i, i + 4).padEnd(4, "0"), 16)); return s; }
+async function pdfText(buf) {
+  const bytes = new Uint8Array(buf), s = latin1(bytes), objs = {};
+  for (const m of s.matchAll(/(\d+)\s+0\s+obj\b/g)) {
+    const start = m.index + m[0].length, end = s.indexOf("endobj", start); if (end < 0) continue;
+    const body = s.slice(start, end), si = body.search(/\bstream\r?\n/);
+    const o = { dict: si >= 0 ? body.slice(0, si) : body };
+    if (si >= 0) {
+      const ds = start + si + body.slice(si).match(/^stream\r?\n/)[0].length;
+      let de = s.indexOf("endstream", ds); if (de < 0) de = end;
+      const len = +(o.dict.match(/\/Length\s+(\d+)(?!\s+0\s+R)/) || [])[1];
+      const raw = bytes.subarray(ds, Number.isFinite(len) && len > 0 ? ds + len : de);
+      try { o.data = /FlateDecode/.test(o.dict) ? latin1(await inflate(raw)) : latin1(raw); } catch { o.data = ""; }
+    }
+    objs[m[1]] = o;
+  }
+  const ref = (d, key) => (d.match(new RegExp("/" + key + "\\s+(\\d+)\\s+0\\s+R")) || [])[1];
+  const cmapOfFont = {};
+  for (const [n, o] of Object.entries(objs)) { const t = ref(o.dict, "ToUnicode"); if (t && objs[t]?.data) cmapOfFont[n] = parseCMap(objs[t].data); }
+  let text = "";
+  for (const o of Object.values(objs)) {
+    if (!/\/Type\s*\/Page\b/.test(o.dict)) continue;
+    let res = o.dict; const rr = ref(o.dict, "Resources"); if (rr) res = objs[rr]?.dict || "";
+    let fontDict = (res.match(/\/Font\s*<<([\s\S]*?)>>/) || [])[1];
+    if (!fontDict) { const fr = ref(res, "Font"); fontDict = objs[fr]?.dict || ""; }
+    const fonts = {}; for (const m of (fontDict || "").matchAll(/\/([\w.+-]+)\s+(\d+)\s+0\s+R/g)) fonts[m[1]] = cmapOfFont[m[2]];
+    const cont = o.dict.match(/\/Contents\s*(\[[^\]]*\]|\d+\s+0\s+R)/)?.[1] || "";
+    for (const c of cont.matchAll(/(\d+)\s+0\s+R/g)) text += contentText(objs[c[1]]?.data || "", fonts) + "\n";
+  }
+  return text;
+}
+function contentText(c, fonts) {
+  let out = "", cm = null, lastY = null;
+  const dec = (hex) => { if (!cm) return ""; const w = cm.__w; let r = ""; for (let i = 0; i < hex.length; i += w) r += cm[hex.slice(i, i + w).toUpperCase()] ?? ""; return r; };
+  const lit = l => l.replace(/\\([nrtbf()\\]|\d{1,3})/g, (m, x) => /\d/.test(x) ? String.fromCharCode(parseInt(x, 8)) : ({ n: "\n", r: "", t: " " }[x] ?? x));
+  const re = /\/([\w.+-]+)\s+[\d.]+\s+Tf|\[((?:[^\]\\]|\\.)*)\]\s*TJ|<([0-9a-fA-F]*)>\s*Tj|\(((?:[^)\\]|\\.)*)\)\s*Tj|([-\d.]+)\s+([-\d.]+)\s+T[dD]|[-\d.]+\s+[-\d.]+\s+[-\d.]+\s+[-\d.]+\s+[-\d.]+\s+([-\d.]+)\s+Tm|T\*|\bET\b/g;
+  for (const m of c.matchAll(re)) {
+    if (m[1]) { cm = fonts[m[1]] || null; continue; }
+    if (m[2] !== undefined) { for (const p of m[2].matchAll(/<([0-9a-fA-F]*)>|\(((?:[^)\\]|\\.)*)\)|(-?[\d.]+)/g)) { if (p[1] !== undefined) out += dec(p[1]); else if (p[2] !== undefined) out += lit(p[2]); else if (+p[3] < -200) out += " "; } continue; }
+    if (m[3] !== undefined) { out += dec(m[3]); continue; }
+    if (m[4] !== undefined) { out += lit(m[4]); continue; }
+    if (m[5] !== undefined) { if (Math.abs(+m[6]) > 0.5) out += "\n"; else out += " "; continue; }
+    if (m[7] !== undefined) { if (lastY !== null && Math.abs(+m[7] - lastY) > 0.5) out += "\n"; else out += " "; lastY = +m[7]; continue; }
+    out += " ";
+  }
+  return out;
+}
+// Ergebnis aus dem Text eines Arbeitsblatt-PDFs: Name, richtig, falsch, offen
+function parseWorksheet(text, fileName) {
+  const t = text.replace(/ /g, " ");
+  const num = word => { const a = t.match(new RegExp("(\\d+)\\s*(?:\\n|\\s)*" + word, "i")); const b = t.match(new RegExp(word + "\\s*[:\\n\\s]\\s*(\\d+)", "i")); return a ? +a[1] : b ? +b[1] : null; };
+  let right = num("richtig"), wrong = num("falsch"), open = num("(?:offen|nicht bearbeitet)");
+  const opens = (t.match(/nicht bearbeitet/gi) || []).length;
+  if (open == null && opens) open = opens;
+  const name = (t.match(/Name\s*[:\n]\s*([^\n]{2,60})/i) || [])[1]?.trim()
+    || decodeURIComponent(String(fileName || "")).replace(/\.pdf$/i, "").split("_").slice(1).join(" ").trim() || null;
+  const code = String(fileName || "").replace(/\.pdf$/i, "").split("_")[0] || "";
+  return { name, right, wrong, open, code, total: right != null ? right + (wrong || 0) + (open || 0) : null };
+}
+const normName = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss").replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+function matchStudent(name, pool) {
+  const n = normName(name); if (!n) return null;
+  const toks = n.split(" ");
+  let best = null, bestScore = 0;
+  for (const s of pool) {
+    const sn = normName(s.name), st = sn.split(" ");
+    let score = sn === n ? 100 : toks.every(x => st.includes(x)) ? 90 : st.every(x => toks.includes(x)) ? 85 : toks.filter(x => st.includes(x)).length * 30;
+    if (score > bestScore) { bestScore = score; best = s; }
+  }
+  return bestScore >= 30 ? best : null;
+}
+const DEFAULT_KEY = [[92, "1"], [81, "2"], [67, "3"], [50, "4"], [30, "5"], [0, "6"]];
+
+// ---------- Reiter Noten ----------
+let gSel = "";
+function bookList() {
+  const out = [];
+  for (const c of myCourses()) out.push({ k: gKey(ident.short, c.id), name: courseName(c), mode: "own", cid: c.id });
+  for (const [k, b] of Object.entries(gb)) if (b.mode !== "own") out.push({ k, name: `${courseName(course(b.cid))} – von ${b.owner} ${b.mode === "live" ? "(freigegeben)" : "(übergeben)"}`, mode: b.mode, cid: b.cid });
+  return out;
+}
+function renderGrades() {
+  const w = $("#gradesWrap");
+  if (!plan) { w.innerHTML = `<div class="panel">Noch keine Plandatei geladen.</div>`; return; }
+  if (!hasCrypto) { w.innerHTML = `<div class="panel warn">Dieser Browser kann nicht verschlüsseln. Bitte Chrome oder Edge verwenden.</div>`; return; }
+  if (!ident) { w.innerHTML = `<div class="panel"><h2>🔒 Noten sind verschlüsselt</h2><p>Nur Sie selbst (und für Notfälle die Administration) können Ihre Noten lesen.</p><button class="primary" data-act="${doku.keyfile?.owner === myShort() ? "unlock" : "newKey"}">${doku.keyfile?.owner === myShort() ? "Schlüssel entsperren" : "Persönlichen Schlüssel anlegen"}</button></div>`; return; }
+  const list = bookList();
+  if (!list.some(x => x.k === gSel)) gSel = list[0]?.k || "";
+  if (!gSel) { w.innerHTML = `<div class="panel">Keine eigenen Kurse.</div>`; return; }
+  const entry = list.find(x => x.k === gSel), own = entry.mode === "own";
+  const b = own ? myBook(entry.cid) : gb[gSel], book = b.data, c = course(entry.cid);
+  let people = c ? membersOf(c) : [];
+  if (b.mode === "copy" && b.students) people = b.students.map(student).filter(Boolean);
+  const cols = [...book.cols].sort((a, b) => (a.date + a.id).localeCompare(b.date + b.id));
+  const types = [...new Set(cols.map(x => x.type))];
+  w.innerHTML = `<div class="panel no-print"><div class="row">
+      <label>Kurs <select id="gSel">${list.map(x => `<option value="${esc(x.k)}" ${x.k === gSel ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+      ${own ? `<label>Skala <select id="gScale"><option value="noten" ${book.scale === "noten" ? "selected" : ""}>Noten 1–6</option><option value="punkte" ${book.scale === "punkte" ? "selected" : ""}>Punkte 15–0</option></select></label>
+      <button data-act="gAddCol">+ Bewertung</button><button data-act="gImport">📄 Arbeitsblatt-Ergebnisse importieren</button>` : `<span class="hint">${b.mode === "live" ? "Freigegeben" : "Übergeben"} von der Administration (${esc(b.grantBy)}, ${deTime(b.grantAt)}). Nur lesen.</span>${b.mode === "copy" ? `<button data-act="gTakeOver">In eigenen Kurs übernehmen</button>` : ""}`}
+      <span class="spacer"></span><button data-act="gCsv">CSV</button><button data-act="gPdf">⤓ PDF</button></div>
+      ${own && types.length > 1 ? `<div class="row" style="margin-top:8px"><span class="hint">Gewichtung:</span>${types.map(t => `<label class="hint">${esc(t)} <input type="number" min="0" max="10" step="0.5" data-weight="${esc(t)}" value="${book.weights[t] ?? 1}" style="width:64px"></label>`).join("")}</div>` : ""}
+      <p class="hint">🔒 Verschlüsselt: lesbar nur für Sie${Object.keys(adminPubs()).length ? " und die Administration (" + Object.keys(adminPubs()).join(", ") + ")" : `. <b class="warn">Noch keine Administration eingerichtet: Wenn Sie Ihr Passwort vergessen, sind die Noten verloren.</b>`}. Zelle antippen zum Ändern.</p></div>
+    <div class="rep"><div class="rephead"><div><h1>Noten · ${esc(courseName(c))}</h1><div class="hint">${esc(teacher(c?.teacherId)?.name || "")}</div></div><div class="sub">Stand ${deTime(Date.now())}</div></div>
+    <div style="overflow:auto"><table class="list gtable"><tr><th>Name</th>${cols.map(x => `<th class="n ${own ? "click" : ""}" ${own ? `data-gcol="${x.id}"` : ""} title="${esc(x.title || "")}">${deDate(x.date).slice(0, 6)}<br><small>${esc(x.type)}</small>${x.title ? `<br><small>${esc(x.title.slice(0, 18))}</small>` : ""}</th>`).join("")}${types.map(t => `<th class="n">Ø ${esc(t)}</th>`).join("")}<th class="n">Ø gesamt</th></tr>
+    ${people.map(s => { const a = avgOf(book, s.id); return `<tr><td>${esc(s.name)}</td>${cols.map(x => `<td class="n ${own ? "gcell" : ""}" ${own ? `data-gc="${x.id}" data-gs="${s.id}"` : ""} title="${esc(book.notes[x.id]?.[s.id] || "")}">${esc(book.marks[x.id]?.[s.id] || "")}${book.notes[x.id]?.[s.id] ? "<sup>✎</sup>" : ""}</td>`).join("")}${types.map(t => `<td class="n">${fmtAvg(a.by[t], book.scale)}</td>`).join("")}<td class="n"><b>${fmtAvg(a.total, book.scale)}</b></td></tr>`; }).join("")}
+    </table></div>${!cols.length ? `<p class="hint">Noch keine Bewertungen. „+ Bewertung“ oder in einer Stunde unter „Bewertung“ eintragen.</p>` : ""}
+    <div class="repfoot">Vertraulich. Noten nur für die Lehrkraft des Kurses.</div></div>`;
+}
+function editCol(cid, colId) {
+  const b = myBook(cid), book = b.data, col = book.cols.find(x => x.id === colId) || { id: "g" + Math.random().toString(36).slice(2, 8), date: iso(new Date()), type: "Mündlich", title: "" };
+  const isNew = !book.cols.includes(col), dlg = $("#dlg");
+  dlg.innerHTML = `<h2>${isNew ? "Neue Bewertung" : "Bewertung bearbeiten"}</h2>
+    <div class="fields"><label>Datum<input type="date" id="cDate" value="${col.date}"></label><label>Art<select id="cType">${GRADE_TYPES.map(t => `<option ${t === col.type ? "selected" : ""}>${t}</option>`).join("")}</select></label><label class="wide">Titel<input type="text" id="cTitle" value="${esc(col.title)}" placeholder="z. B. Vokabeltest Unit 3"></label></div>
+    <div class="row" style="margin-top:10px"><button class="primary" data-c="ok">Speichern</button>${isNew ? "" : `<button data-c="del">Bewertung löschen</button>`}<button data-c="x">Abbrechen</button></div>`;
+  dlg.onclick = async e => {
+    const v = e.target.dataset.c; if (!v) return;
+    if (v === "del" && !confirm("Diese Bewertung mit allen Noten löschen?")) return;
+    dlg.close(); if (v === "x") return;
+    if (v === "del") { book.cols = book.cols.filter(x => x !== col); delete book.marks[col.id]; delete book.notes[col.id]; }
+    else { Object.assign(col, { date: $("#cDate").value || iso(new Date()), type: $("#cType").value, title: $("#cTitle").value.trim() }); if (isNew) book.cols.push(col); }
+    await saveBook(gKey(ident.short, cid)); renderGrades();
+  };
+  dlg.showModal();
+}
+function editCell(cid, colId, sid) {
+  const b = myBook(cid), book = b.data, dlg = $("#dlg"), s = student(sid), col = book.cols.find(x => x.id === colId);
+  dlg.innerHTML = `<h2>${esc(s?.name)}</h2><p class="hint">${esc(col.type)} ${esc(col.title || "")}, ${deDate(col.date)}</p>
+    <div class="chips">${SCALES[book.scale].map(g => `<button class="tool ${book.marks[colId]?.[sid] === g ? "on" : ""}" data-gv="${g}">${g}</button>`).join("")}<button class="tool" data-gv="n.t.">n.t.</button><button class="tool" data-gv="">–</button></div>
+    <label class="hint" style="display:block;margin-top:8px">Bemerkung<input type="text" id="gNote" value="${esc(book.notes[colId]?.[sid] || "")}" style="width:100%"></label>
+    <div class="row" style="margin-top:10px"><button data-gv="__keep" class="primary">Fertig</button></div>`;
+  dlg.onclick = async e => {
+    const v = e.target.closest("[data-gv]")?.dataset.gv; if (v === undefined) return;
+    if (v !== "__keep") { book.marks[colId] ||= {}; v ? book.marks[colId][sid] = v : delete book.marks[colId][sid]; }
+    const n = $("#gNote").value.trim(); book.notes[colId] ||= {}; n ? book.notes[colId][sid] = n : delete book.notes[colId][sid];
+    dlg.close(); await saveBook(gKey(ident.short, cid)); renderGrades();
+  };
+  dlg.showModal();
+}
+function gradesCsv() {
+  const b = gb[gSel] || myBook(gSel.split("|")[1]), book = b.data, c = course(b.cid);
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`, cols = [...book.cols].sort((a, b) => a.date.localeCompare(b.date));
+  const lines = [["Name", ...cols.map(x => `${deDate(x.date)} ${x.type} ${x.title || ""}`), "Durchschnitt"].map(q).join(";")];
+  for (const s of membersOf(c)) lines.push([s.name, ...cols.map(x => book.marks[x.id]?.[s.id] || ""), fmtAvg(avgOf(book, s.id).total, book.scale)].map(q).join(";"));
+  download(`noten-${courseName(c)}-${iso(new Date())}.csv`.replace(/[\/\\ ]/g, "_"), "﻿" + lines.join("\r\n"), "text/csv");
+}
+async function takeOver() {
+  const b = gb[gSel]; if (!b) return;
+  const mine = myCourses(); if (!mine.length) return toast("Keine eigenen Kurse");
+  const dlg = $("#dlg");
+  dlg.innerHTML = `<h2>Noten übernehmen</h2><p class="hint">Die übergebenen Bewertungen werden als Kopie in einen eigenen Kurs eingefügt.</p><select id="toCourse">${mine.map(c => `<option value="${c.id}">${esc(courseName(c))}</option>`).join("")}</select>
+    <div class="row" style="margin-top:10px"><button class="primary" data-t="ok">Übernehmen</button><button data-t="x">Abbrechen</button></div>`;
+  dlg.onclick = async e => {
+    const v = e.target.dataset.t; if (!v) return; dlg.close(); if (v === "x") return;
+    const cid = $("#toCourse").value, tgt = myBook(cid).data, src = b.data;
+    for (const col of src.cols) { const id = "g" + Math.random().toString(36).slice(2, 8); tgt.cols.push({ ...col, id, title: (col.title ? col.title + " " : "") + "(übernommen von " + b.owner + ")", docKey: null }); tgt.marks[id] = { ...(src.marks[col.id] || {}) }; tgt.notes[id] = { ...(src.notes[col.id] || {}) }; }
+    await saveBook(gKey(ident.short, cid)); gSel = gKey(ident.short, cid); toast("Übernommen"); renderGrades();
+  };
+  dlg.showModal();
+}
+// Arbeitsblatt-Ergebnisse (PDF) importieren
+function importWorksheets(cid) {
+  const c = course(cid), pool = membersOf(c), dlg = $("#dlg"), book = myBook(cid).data;
+  let rows = [], key = structuredClone(doku.gradeKey || DEFAULT_KEY);
+  const suggest = pct => (key.find(([min]) => pct >= min) || key[key.length - 1])[1];
+  const draw = () => {
+    dlg.style.maxWidth = "900px";
+    dlg.innerHTML = `<h2>Arbeitsblatt-Ergebnisse importieren · ${esc(courseName(c))}</h2>
+      <p class="hint">Die PDF-Dateien der Schüler:innen auswählen (mehrere auf einmal). Name und Ergebnis werden ausgelesen; bitte prüfen und bei Bedarf ändern.</p>
+      <div class="row"><input type="file" id="wsFiles" accept=".pdf,application/pdf" multiple>
+        <label>Datum <input type="date" id="wsDate" value="${rows.date || iso(new Date())}"></label>
+        <label>Art <select id="wsType">${GRADE_TYPES.map(t => `<option ${t === (rows.type || "Test") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label>Titel <input type="text" id="wsTitle" value="${esc(rows.title || "")}" placeholder="z. B. Flächen Test"></label></div>
+      <div class="row hint" style="margin-top:6px">Notenschlüssel (ab % richtig): ${key.map(([min, g], i) => `${g}: <input type="number" data-key="${i}" value="${min}" style="width:56px">`).join(" ")}</div>
+      ${rows.length ? `<div style="max-height:45vh;overflow:auto;margin-top:8px"><table class="list"><tr><th>Datei</th><th>Schüler:in</th><th class="n">richtig</th><th class="n">falsch</th><th class="n">offen</th><th class="n">%</th><th>Note</th></tr>
+        ${rows.map((r, i) => { const tot = (r.right || 0) + (r.wrong || 0) + (r.open || 0), pct = tot ? Math.round(100 * (r.right || 0) / tot) : null; if (r.grade == null && pct != null) r.grade = suggest(pct); return `<tr><td class="hint">${esc(r.file)}</td>
+          <td><select data-ws="${i}" data-f="sid"><option value="">– nicht zugeordnet –</option>${pool.map(s => `<option value="${s.id}" ${s.id === r.sid ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>${!r.sid ? ` <span class="warn">${esc(r.name || "?")}</span>` : ""}</td>
+          ${["right", "wrong", "open"].map(f => `<td class="n"><input type="number" min="0" data-ws="${i}" data-f="${f}" value="${r[f] ?? ""}" style="width:60px"></td>`).join("")}
+          <td class="n">${pct ?? "?"}</td><td><select data-ws="${i}" data-f="grade">${SCALES[book.scale].map(g => `<option ${g === r.grade ? "selected" : ""}>${g}</option>`).join("")}</select></td></tr>`; }).join("")}</table></div>` : ""}
+      <p class="hint">${rows.filter(r => r.sid).length} von ${rows.length} zugeordnet.${rows.some(r => r.dup) ? ` <span class="warn">Achtung: manche Schüler:innen kommen doppelt vor.</span>` : ""}</p>
+      <div class="row"><button class="primary" data-w="ok" ${rows.some(r => r.sid) ? "" : "disabled"}>Noten eintragen</button><button data-w="x">Abbrechen</button></div>`;
+  };
+  const markDup = () => { const seen = {}; rows.forEach(r => { r.dup = !!(r.sid && seen[r.sid]); if (r.sid) seen[r.sid] = 1; }); };
+  draw();
+  dlg.onchange = async e => {
+    const t = e.target;
+    if (t.id === "wsFiles") {
+      for (const f of t.files) {
+        let res = { name: null };
+        try { res = parseWorksheet(await pdfText(await f.arrayBuffer()), f.name); } catch { res = parseWorksheet("", f.name); }
+        const s = matchStudent(res.name, pool);
+        rows.push({ file: f.name, name: res.name, sid: s?.id || "", right: res.right, wrong: res.wrong, open: res.open, grade: null });
+        if (!rows.title && res.code) rows.title = res.code;
+      }
+      markDup(); draw(); return;
+    }
+    if (t.id === "wsDate") rows.date = t.value;
+    if (t.id === "wsType") rows.type = t.value;
+    if (t.id === "wsTitle") rows.title = t.value;
+    if (t.dataset.key !== undefined) { key[+t.dataset.key][0] = +t.value; doku.gradeKey = key; saveDoku(); rows.forEach(r => r.grade = null); draw(); }
+    if (t.dataset.ws !== undefined) { const r = rows[+t.dataset.ws]; r[t.dataset.f] = ["right", "wrong", "open"].includes(t.dataset.f) ? (t.value === "" ? null : +t.value) : t.value; if (t.dataset.f !== "grade" && t.dataset.f !== "sid") r.grade = null; markDup(); draw(); }
+  };
+  dlg.onclick = async e => {
+    const v = e.target.dataset.w; if (!v) return;
+    if (v === "x") { dlg.close(); dlg.style.maxWidth = ""; return; }
+    const id = "g" + Math.random().toString(36).slice(2, 8);
+    book.cols.push({ id, date: $("#wsDate").value || iso(new Date()), type: $("#wsType").value, title: $("#wsTitle").value.trim() || "Arbeitsblatt", source: "arbeitsblatt" });
+    book.marks[id] = {}; book.notes[id] = {};
+    for (const r of rows) if (r.sid) { book.marks[id][r.sid] = r.grade; const tot = (r.right || 0) + (r.wrong || 0) + (r.open || 0); book.notes[id][r.sid] = `${r.right ?? "?"} von ${tot || "?"} richtig`; }
+    dlg.close(); dlg.style.maxWidth = "";
+    await saveBook(gKey(ident.short, cid)); toast(`${rows.filter(r => r.sid).length} Noten eingetragen`); renderGrades();
+  };
+  dlg.showModal();
+}
+
+// ---------- Reiter Klassenleitung / Verwaltung ----------
+const kl = { classId: "", from: "", to: "", onlyUnexc: true };
+function overIndex() {
+  const idx = new Map();
+  for (const k of allKeys("over")) {
+    const o = sharedGet("over", k); if (!o || o.deleted) continue;
+    const s = student(o.sid); if (!s || !canOverride(o.by, s.classId)) continue;
+    if (!idx.has(o.docKey)) idx.set(o.docKey, new Map());
+    idx.get(o.docKey).set(o.sid, o);
+  }
+  return idx;
+}
+let overCache = null;
+const overIdx = () => overCache ||= overIndex();
+function sickOn(date) {
+  const out = new Map();
+  for (const k of allKeys("sick")) { const x = sharedGet("sick", k); if (!x || x.deleted || date < x.from || date > (x.to || x.from)) continue; const s = student(x.sid); if (s && canSick(x.by, s.classId)) out.set(x.sid, x); }
+  return out;
+}
+function klClasses() {
+  if (!ident || !rolesOn()) return [];
+  const all = hasRole(ident.short, "sl") || isAdmin(ident.short) || hasRole(ident.short, "verw");
+  return plan.classes.filter(k => all || hasRole(ident.short, "kl", k.id)).sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
+}
+function renderKl() {
+  const w = $("#klWrap");
+  if (!ident || !rolesOn()) { w.innerHTML = `<div class="panel">Dieser Bereich ist für Klassenleitung, Schulleitung, Verwaltung und Administration. Bitte Schlüssel entsperren${rolesOn() ? "" : " (die Rollenverwaltung ist noch nicht eingerichtet)"}.</div>`; return; }
+  const classes = klClasses();
+  if (!classes.length) { w.innerHTML = `<div class="panel">Sie haben keine Klassenleitungs-, Verwaltungs- oder Schulleitungsrolle.</div>`; return; }
+  if (!classes.some(k => k.id === kl.classId)) kl.classId = classes[0].id;
+  if (!kl.from) { kl.from = iso(addDays(new Date(), -30)); kl.to = iso(new Date()); }
+  const today = iso(new Date());
+  const sickList = [...allKeys("sick")].map(k => [k, sharedGet("sick", k)]).filter(([, x]) => x && !x.deleted && (x.to || x.from) >= today).sort((a, b) => a[1].from.localeCompare(b[1].from));
+  const canKl = mayOverride(kl.classId);
+  // Fehlzeiten der Klasse
+  const people = new Set(plan.students.filter(s => s.classId === kl.classId).map(s => s.id));
+  const rows = [];
+  for (const [k, d] of allDocs()) {
+    if (d.date < kl.from || d.date > kl.to) continue;
+    for (const [sid, a] of Object.entries(d.att || {})) { if (!people.has(sid) || (kl.onlyUnexc && a.exc)) continue; rows.push({ k, d, sid, a }); }
+  }
+  rows.sort((x, y) => (y.d.date + y.d.from).localeCompare(x.d.date + x.d.from) || byName(student(x.sid), student(y.sid)));
+  const byDay = {}; rows.filter(r => !r.a.exc).forEach(r => { const id = r.sid + "|" + r.d.date; (byDay[id] ||= []).push(r); });
+  w.innerHTML = `
+  ${maySick("") || classes.length ? `<div class="panel"><h2>🤒 Krankmeldungen</h2>
+    <div class="row"><input type="search" id="sickName" list="sickList" placeholder="Schüler:in" style="min-width:220px"><datalist id="sickList">${plan.students.filter(s => maySick(s.classId)).sort(byName).map(s => `<option value="${esc(s.name)} (${esc(klass(s.classId)?.name || "")})">`).join("")}</datalist>
+      <label>von <input type="date" id="sickFrom" value="${today}"></label><label>bis <input type="date" id="sickTo" value="${today}"></label>
+      <input type="text" id="sickNote" placeholder="Notiz, z. B. Anruf der Mutter 7:40"><button class="primary" data-act="sickAdd">Eintragen</button></div>
+    <p class="hint">Krankgemeldete Kinder erscheinen in den Stunden mit 🤒 und sind dort schon als entschuldigt fehlend vorgemerkt.</p>
+    ${sickList.length ? `<table class="list"><tr><th>Name</th><th>Klasse</th><th>Zeitraum</th><th>Notiz</th><th>von</th><th></th></tr>${sickList.map(([k, x]) => `<tr><td>${esc(student(x.sid)?.name)}</td><td>${esc(klass(student(x.sid)?.classId)?.name || "")}</td><td>${deDate(x.from)}${x.to && x.to !== x.from ? " – " + deDate(x.to) : ""}</td><td>${esc(x.note || "")}</td><td>${esc(x.by)}</td><td>${x.by === ident.short ? `<button data-sickdel="${esc(k)}">löschen</button>` : ""}</td></tr>`).join("")}</table>` : `<p class="hint">Keine aktuellen Krankmeldungen.</p>`}</div>` : ""}
+  <div class="panel"><h2>Fehlzeiten der Klasse</h2>
+    <div class="row"><select id="klClass">${classes.map(k => `<option value="${k.id}" ${k.id === kl.classId ? "selected" : ""}>Klasse ${esc(k.name)}</option>`).join("")}</select>
+      <label>von <input type="date" id="klFrom" value="${kl.from}"></label><label>bis <input type="date" id="klTo" value="${kl.to}"></label>
+      <label class="row" style="gap:4px"><input type="checkbox" id="klOnly" ${kl.onlyUnexc ? "checked" : ""}> nur unentschuldigte</label></div>
+    ${canKl ? "" : `<p class="hint">Ändern dürfen nur Klassenleitung, Schulleitung und Administration.</p>`}
+    ${canKl && Object.keys(byDay).length ? `<div class="row" style="margin:8px 0"><span class="hint">Ganzen Tag entschuldigen:</span>${Object.entries(byDay).slice(0, 30).map(([id, rs]) => `<button data-klday="${esc(id)}">${esc(student(rs[0].sid)?.name)} · ${deDate(rs[0].d.date).slice(0, 6)} (${rs.reduce((n, r) => n + absentUnits(r.d, r.a), 0) || rs.length})</button>`).join("")}</div>` : ""}
+    <table class="list"><tr><th>Datum</th><th>Zeit</th><th>Fach</th><th>Name</th><th>Eintrag</th><th>Lehrkraft</th><th></th></tr>
+    ${rows.map(r => { const o = overIdx().get(r.k)?.get(r.sid); return `<tr><td>${deDate(r.d.date)}</td><td>${r.d.from}</td><td>${esc(subjectShort(course(r.d.courseId)?.subject || ""))}</td><td>${esc(student(r.sid)?.name)}</td><td>${esc(attText(r.a, r.d, true))}${o ? ` <span class="chg">geändert von ${esc(o.by)}</span>` : ""}</td><td>${esc(r.d.by || "")}</td><td>${canKl ? `${r.a.exc ? "" : `<button data-klexc="${esc(r.k)}|${r.sid}">entschuldigen</button>`}<button data-kledit="${esc(r.k)}|${r.sid}">ändern</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="7" class="hint">Keine Einträge.</td></tr>`}
+    </table></div>`;
+}
+function setOverride(docKey, sid, att, note) {
+  const key = `${ident.short}|${docKey}|${sid}`;
+  doku.over[key] = { docKey, sid, att, note: note || "", by: ident.short, savedAt: Date.now() };
+  overCache = null; saveNow(); scheduleSync(1000);
+}
+function klEdit(docKey, sid) {
+  const d = getDoc(docKey), a = d?.att?.[sid] || null, s = student(sid), dlg = $("#dlg");
+  const st = { st: a?.st || "", min: a?.min || 0, exc: !!a?.exc };
+  const draw = () => {
+    dlg.innerHTML = `<h2>${esc(s.name)} · ${deDate(d.date)} ${d.from}</h2><p class="hint">${esc(courseName(course(d.courseId)))}, eingetragen von ${esc(d.by)}. Ihre Änderung hat Vorrang und wird mit Ihrem Namen gespeichert.</p>
+      <div class="seg">${[["", "Anwesend"], ["absent", "Fehlt"], ["late", "Verspätet"], ["left", "Früher gegangen"]].map(([v, l]) => `<button data-st="${v}" class="${st.st === v ? "on" : ""}">${l}</button>`).join("")}</div>
+      ${st.st === "late" || st.st === "left" ? `<label class="row" style="margin-top:8px">Minuten <input type="number" id="kMin" value="${st.min}" style="width:90px"></label>` : ""}
+      ${st.st ? `<label class="row" style="margin-top:8px"><input type="checkbox" id="kExc" ${st.exc ? "checked" : ""}> entschuldigt</label>` : ""}
+      <input type="text" id="kNote" placeholder="Begründung, z. B. Entschuldigung der Eltern vom 12.12." style="width:100%;margin-top:8px">
+      <div class="row" style="margin-top:10px"><button class="primary" data-k="ok">Speichern</button><button data-k="x">Abbrechen</button></div>`;
+  };
+  draw();
+  dlg.onclick = e => {
+    const t = e.target.closest("button"); if (!t) return;
+    if ($("#kMin")) st.min = +$("#kMin").value || 0; if ($("#kExc")) st.exc = $("#kExc").checked;
+    if (t.dataset.st !== undefined) { st.st = t.dataset.st; draw(); return; }
+    if (t.dataset.k === "ok") setOverride(docKey, sid, st.st ? { st: st.st, min: st.st === "absent" ? 0 : st.min, exc: st.exc, ...(st.st === "absent" && a?.parts ? { parts: a.parts } : {}) } : null, $("#kNote").value.trim());
+    if (t.dataset.k) { dlg.close(); renderKl(); }
+  };
+  dlg.showModal();
+}
+
+// ---------- Rollen und Schlüssel (Reiter Daten) ----------
+let roleDraft = null;
+function allPeople() {
+  const m = new Map();
+  for (const t of plan?.teachers || []) m.set(t.short, { short: t.short, name: t.name, teacher: true });
+  for (const [s, p] of Object.entries(roles?.people || {})) if (!m.has(s)) m.set(s, { short: s, name: p.name, teacher: false });
+  for (const [s, p] of Object.entries(roleDraft || {})) if (!m.has(s)) m.set(s, { short: s, name: p.name, teacher: false });
+  return [...m.values()].sort((a, b) => (b.teacher - a.teacher) || a.short.localeCompare(b.short, "de"));
+}
+function renderKeys() {
+  const w = $("#keysWrap"); if (!w) return;
+  const my = myShort(), kf = doku.keyfile?.owner === my ? doku.keyfile : null, reg = personOf(my);
+  let h = "";
+  if (!hasCrypto) { w.innerHTML = `<p class="warn">Dieser Browser kann nicht verschlüsseln (Chrome oder Edge verwenden).</p>`; return; }
+  if (!my) h += `<p>Bitte oben auswählen, wer Sie sind.</p>`;
+  else if (!kf) h += `<p>Noch kein persönlicher Schlüssel.</p><button class="primary" data-act="newKey">Persönlichen Schlüssel anlegen</button>`;
+  else h += `<p>Ihr Schlüssel: <b>${esc(kf.fp)}</b> · ${ident ? "🔓 entsperrt" : "🔒 gesperrt"} · ${!rolesOn() ? "" : reg?.fp === kf.fp ? "✓ von der Administration bestätigt" : `<span class="warn">noch nicht von der Administration bestätigt</span>`}</p>
+    <div class="row">${ident ? `<button data-act="lock">Sperren</button><button data-act="changePw">Passwort ändern</button>` : `<button class="primary" data-act="unlock">Entsperren</button>`}<button data-act="newKey">Neuen Schlüssel anlegen (Passwort vergessen)</button></div>`;
+  if (rolesState === "invalid") h += `<div class="warnbox">⚠️ ${esc(rolesMsg)}. Es gilt weiter die zuletzt geprüfte Rollenliste.</div>`;
+  if (!rolesOn()) {
+    h += `<p class="hint" style="margin-top:12px">Die Rollenverwaltung ist noch nicht eingerichtet. Wer sie einrichtet, wird die erste Administratorin bzw. der erste Administrator.</p>${ident ? `<button data-act="initRoles">Rollenverwaltung einrichten (ich werde Admin)</button>` : ""}`;
+    w.innerHTML = h; return;
+  }
+  const admins = Object.entries(roles.people).filter(([, p]) => (p.roles || []).includes("admin"));
+  h += `<p class="hint" style="margin-top:12px">Administration: ${admins.map(([s, p]) => `${esc(p.name || s)} (${esc(p.fp)})`).join(", ")}. Rollenliste vom ${deTime(roles.savedAt)}, unterschrieben von ${esc(roles.by)}. Prüfen Sie einmal mündlich, ob der Fingerabdruck stimmt.</p>`;
+  const admin = ident && isAdmin(ident.short);
+  if (admin && !roleDraft) roleDraft = structuredClone(roles.people);
+  const src = admin ? roleDraft : roles.people;
+  h += `<div style="overflow:auto"><table class="list"><tr><th>Person</th><th>Schlüssel</th>${Object.entries(ROLE_NAMES).map(([, n]) => `<th class="n">${n}</th>`).join("")}<th>Klassen (Klassenleitung)</th></tr>
+    ${allPeople().map(pp => { const p = src[pp.short] || {}, k = keyFiles[pp.short] || (pp.short === my ? kf : null);
+      const ks = !k ? `<span class="hint">kein Schlüssel</span>` : p.fp === k.fp ? `✓ ${esc(k.fp.slice(0, 9))}` : admin ? `<button data-confirmkey="${esc(pp.short)}">${p.fp ? "neuen Schlüssel" : "Schlüssel"} ${esc(k.fp.slice(0, 9))} bestätigen</button>` : `<span class="warn">unbestätigt</span>`;
+      return `<tr><td>${esc(pp.short)} – ${esc(pp.name || "")}${pp.teacher ? "" : ` <span class="hint">(keine Lehrkraft)</span>`}</td><td>${ks}</td>
+        ${Object.keys(ROLE_NAMES).map(r => `<td class="n"><input type="checkbox" data-role="${r}" data-rp="${esc(pp.short)}" ${(p.roles || []).includes(r) ? "checked" : ""} ${admin ? "" : "disabled"}></td>`).join("")}
+        <td>${admin ? `<input type="text" data-klc="${esc(pp.short)}" value="${esc((p.classes || []).map(id => klass(id)?.name).filter(Boolean).join(", "))}" placeholder="z. B. 7a, 7b" style="width:120px">` : esc((p.classes || []).map(id => klass(id)?.name).join(", "))}</td></tr>`; }).join("")}
+    </table></div>`;
+  if (admin) h += `<div class="row" style="margin-top:8px"><button data-act="addPerson">+ Person (z. B. Verwaltung, Schulsozialarbeit)</button><span class="spacer"></span><button class="primary" data-act="saveRoles">Rollen speichern und unterschreiben</button></div>
+    <h3 style="margin-top:16px">Noten freigeben oder übergeben</h3><p class="hint">Nur die Administration kann Noten einer Lehrkraft für eine andere Person freischalten, z. B. bei Lehrkraft- oder Klassenwechsel.</p>
+    <div class="row"><button data-act="grantNew">Freigabe erstellen</button></div>${grantList()}`;
+  w.innerHTML = h;
+}
+function grantList() {
+  const list = [...allKeys("grants")].map(k => [k, sharedGet("grants", k)]).filter(([, g]) => g && !g.deleted && g.mode !== "restore");
+  if (!list.length) return `<p class="hint">Keine Freigaben.</p>`;
+  return `<table class="list"><tr><th>Kurs</th><th>von</th><th>an</th><th>Art</th><th>Schüler:innen</th><th>erstellt</th><th></th></tr>${list.map(([k, g]) => `<tr><td>${esc(courseName(course(g.courseId)))}</td><td>${esc(g.from)}</td><td>${esc(g.to)}</td><td>${g.mode === "live" ? "ansehen (laufend)" : "Übergabe (Kopie)"}</td><td>${g.students ? g.students.map(id => esc(student(id)?.name || "?")).join(", ") : "ganze Lerngruppe"}</td><td>${esc(g.by)}, ${deTime(g.savedAt)}</td><td>${g.by === ident?.short ? `<button data-grantdel="${esc(k)}">zurücknehmen</button>` : ""}</td></tr>`).join("")}</table>`;
+}
+async function confirmKey(short) {
+  const k = keyFiles[short] || (doku.keyfile?.owner === short ? doku.keyfile : null); if (!k) return;
+  const old = roleDraft[short];
+  if (!confirm(`Schlüssel ${k.fp} für ${short} bestätigen? Bitte den Fingerabdruck vorher mit der Person abgleichen.`)) return;
+  roleDraft[short] = { ...(old || { roles: [], classes: [] }), name: allPeople().find(p => p.short === short)?.name || short, fp: k.fp, signPub: k.signPub, encPub: k.encPub };
+  // Neuer Schlüssel nach vergessenem Passwort: alte Noten über den Admin-Schlüssel wiederherstellen
+  if (old?.fp && old.fp !== k.fp) for (const gk of allKeys("grades")) {
+    const g = sharedGet("grades", gk); if (!g || g.by !== short || g.deleted) continue;
+    try { const raw = await unwrapWith(g.sealed.keys[ident.short], ident.encPriv); doku.grants[`${ident.short}|restore|${gk}|${Date.now()}`] = { mode: "restore", from: short, to: short, courseId: g.courseId, wrapped: await wrapFor(k.encPub, raw), by: ident.short, savedAt: Date.now() }; } catch { }
+  }
+  renderKeys();
+}
+async function grantNew() {
+  const dlg = $("#dlg");
+  const books = [...allKeys("grades")].map(k => [k, sharedGet("grades", k)]).filter(([, g]) => g && !g.deleted && g.sealed?.keys?.[ident.short]);
+  if (!books.length) return toast("Keine Notenbücher, die für die Administration lesbar sind.");
+  let sel = books[0][0], data = null;
+  const load2 = async () => { const g = sharedGet("grades", sel); data = (await unseal(g.sealed))?.obj || null; };
+  await load2();
+  const draw = () => {
+    const g = sharedGet("grades", sel), c = course(g.courseId);
+    dlg.style.maxWidth = "720px";
+    dlg.innerHTML = `<h2>Noten freigeben oder übergeben</h2>
+      <label>Notenbuch <select id="grBook">${books.map(([k, b]) => `<option value="${esc(k)}" ${k === sel ? "selected" : ""}>${esc(b.by)}: ${esc(courseName(course(b.courseId)))}</option>`).join("")}</select></label>
+      <div class="seg" style="margin:8px 0"><button data-gm="live" class="on">Ganze Lerngruppe ansehen (laufend)</button><button data-gm="copy">Schüler:innen übergeben (Kopie)</button></div>
+      <label>an <select id="grTo">${allPeople().filter(p => personOf(p.short)?.encPub && p.short !== g.by).map(p => `<option value="${esc(p.short)}">${esc(p.short)} – ${esc(p.name || "")}</option>`).join("")}</select></label>
+      <div id="grStudents" class="membergrid" hidden>${(c ? membersOf(c) : []).map(s => `<label><input type="checkbox" value="${s.id}" checked> ${esc(s.name)}</label>`).join("")}</div>
+      <p class="hint">${data ? `${data.cols.length} Bewertungen.` : "Nicht lesbar."} „Ansehen“ zeigt der Person das Notenbuch laufend (nur lesen). „Übergeben“ gibt eine Kopie der Noten der gewählten Schüler:innen, die sie in einen eigenen Kurs übernehmen kann.</p>
+      <div class="row"><button class="primary" data-gr="ok">Freigeben</button><button data-gr="x">Abbrechen</button></div>`;
+  };
+  let mode = "live";
+  draw();
+  dlg.onchange = async e => { if (e.target.id === "grBook") { sel = e.target.value; await load2(); draw(); } };
+  dlg.onclick = async e => {
+    const t = e.target.closest("button"); if (!t) return;
+    if (t.dataset.gm) { mode = t.dataset.gm; dlg.querySelectorAll("[data-gm]").forEach(b => b.classList.toggle("on", b === t)); $("#grStudents").hidden = mode !== "copy"; return; }
+    if (t.dataset.gr === "x") { dlg.close(); dlg.style.maxWidth = ""; return; }
+    if (t.dataset.gr !== "ok" || !data) return;
+    const g = sharedGet("grades", sel), to = $("#grTo").value, pub = personOf(to)?.encPub; if (!pub) return;
+    const id = `${ident.short}|${Date.now()}`, base = { from: g.by, to, courseId: g.courseId, by: ident.short, savedAt: Date.now() };
+    if (mode === "live") { const raw = await unwrapWith(g.sealed.keys[ident.short], ident.encPriv); doku.grants[id] = { ...base, mode: "live", students: null, wrapped: await wrapFor(pub, raw) }; }
+    else {
+      const ids = [...dlg.querySelectorAll("#grStudents input:checked")].map(b => b.value);
+      const sub = { ...data, marks: Object.fromEntries(Object.entries(data.marks).map(([c, m]) => [c, Object.fromEntries(Object.entries(m).filter(([s]) => ids.includes(s)))])), notes: Object.fromEntries(Object.entries(data.notes).map(([c, m]) => [c, Object.fromEntries(Object.entries(m).filter(([s]) => ids.includes(s)))])) };
+      doku.grants[id] = { ...base, mode: "copy", students: ids, sealed: (await seal(sub, { [to]: pub, ...adminPubs() })).sealed };
+    }
+    saveNow(); scheduleSync(300); dlg.close(); dlg.style.maxWidth = ""; toast("Freigabe erstellt"); renderKeys();
+  };
+  dlg.showModal();
 }
 
 // ---------- Daten ----------
@@ -1326,7 +2096,7 @@ function usePlan(d, name, mtime) {
   d.__file = name; d.__mtime = mtime || Date.now();
   plan = d;
   if (!store(PLAN_KEY, plan)) toast("Plan zu groß zum Merken; beim nächsten Öffnen erneut laden.");
-  if (me && !teacher(me)) me = "";
+  if (me && !String(me).startsWith("p:") && !teacher(me)) me = "";
   toast(`Plan geladen: ${plan.lessons.length} Stunden`);
 }
 function readPlanFile(file) {
@@ -1353,6 +2123,7 @@ function readDokuFile(file) {
   fr.readAsText(file);
 }
 
+const splitKey = s => { const i = s.lastIndexOf("|"); return [s.slice(0, i), s.slice(i + 1)]; };
 // ---------- Ereignisse ----------
 document.addEventListener("click", e => {
   const t = e.target.closest("button, .card.click, tr.click");
@@ -1372,6 +2143,16 @@ document.addEventListener("click", e => {
   if (t.dataset.res) { resolveConflict(t.dataset.res, t.dataset.choice); return; }
   if (t.dataset.memberscourse) { editMembers(course(t.dataset.memberscourse)); return; }
   if (t.dataset.tool) { toolClick(t.dataset.tool); return; }
+  if (t.dataset.gtool !== undefined) { cur.gtool = cur.gtool === t.dataset.gtool ? null : t.dataset.gtool; renderDoc(); return; }
+  if (t.dataset.gpick) { cur.gcol = t.dataset.gpick; renderDoc(); return; }
+  if (t.dataset.gcol) { editCol(gb[gSel].cid, t.dataset.gcol); return; }
+  if (t.dataset.gc) { editCell(gb[gSel].cid, t.dataset.gc, t.dataset.gs); return; }
+  if (t.dataset.confirmkey) { confirmKey(t.dataset.confirmkey); return; }
+  if (t.dataset.grantdel) { const g = sharedGet("grants", t.dataset.grantdel); doku.grants[t.dataset.grantdel] = { ...g, deleted: true, by: ident.short, savedAt: Date.now() }; saveNow(); scheduleSync(300); renderKeys(); return; }
+  if (t.dataset.klexc) { const [k, sid] = splitKey(t.dataset.klexc); const a = getDoc(k)?.att?.[sid]; if (a) { setOverride(k, sid, { ...a, exc: true }, "entschuldigt"); renderKl(); } return; }
+  if (t.dataset.kledit) { const [k, sid] = splitKey(t.dataset.kledit); klEdit(k, sid); return; }
+  if (t.dataset.klday) { const [sid, date] = t.dataset.klday.split("|"); const note = prompt("Begründung (z. B. Entschuldigung der Eltern):", "Entschuldigung liegt vor"); if (note === null) return; for (const [k, d] of allDocs()) if (d.date === date && d.att?.[sid] && !d.att[sid].exc) setOverride(k, sid, { ...d.att[sid], exc: true }, note); renderKl(); return; }
+  if (t.dataset.sickdel) { const x = sharedGet("sick", t.dataset.sickdel); doku.sick[t.dataset.sickdel] = { ...x, deleted: true, by: ident.short, savedAt: Date.now() }; saveNow(); scheduleSync(500); renderKl(); return; }
   if (t.dataset.mins) { cur.mins = +t.dataset.mins; renderDoc(); return; }
   if (t.dataset.mode) { setMode(t.dataset.mode); return; }
   if (t.dataset.part !== undefined) { cur.part = +t.dataset.part; cur.sel.clear(); renderDoc(); return; }
@@ -1399,6 +2180,28 @@ document.addEventListener("click", e => {
     }
     case "import": $("#fileDoku").click(); break;
     case "connect": connectFolder(); break;
+    case "newKey": if (!doku.keyfile || doku.keyfile.owner !== myShort() || confirm("Einen neuen Schlüssel anlegen? Der alte wird ersetzt. Ihre bisherigen Noten kann danach nur die Administration wiederherstellen.")) createIdentity(); break;
+    case "unlock": unlockIdentity(); break;
+    case "lock": lockIdentity(); break;
+    case "changePw": changePassword(); break;
+    case "initRoles": if (confirm("Rollenverwaltung einrichten? Sie werden die erste Administratorin bzw. der erste Administrator.")) writeRoles({ [ident.short]: { name: myName(), roles: ["admin"], classes: [], fp: ident.fp, signPub: ident.signPub, encPub: ident.encPub } }).then(() => { roleDraft = null; resealIfAdminsChanged(); render(); }).catch(e => toast(e.message)); break;
+    case "saveRoles": if (!Object.values(roleDraft).some(p => (p.roles || []).includes("admin") && p.fp)) { toast("Mindestens eine Person mit bestätigtem Schlüssel muss Admin bleiben."); break; } writeRoles(roleDraft).then(() => { roleDraft = null; toast("Rollen gespeichert und unterschrieben"); resealIfAdminsChanged(); render(); }).catch(e => toast(e.message)); break;
+    case "addPerson": { const sh = (prompt("Kürzel der Person (z. B. VERW1):") || "").trim().toUpperCase(); if (!sh) break; const nm = (prompt("Name:") || "").trim(); roleDraft[sh] = { name: nm || sh, roles: [], classes: [] }; renderKeys(); break; }
+    case "grantNew": grantNew(); break;
+    case "gAddCol": editCol(gb[gSel]?.cid || gSel.split("|")[1], null); break;
+    case "gImport": importWorksheets(gb[gSel]?.cid || gSel.split("|")[1]); break;
+    case "gCsv": gradesCsv(); break;
+    case "gPdf": { const old = document.title; document.title = "Noten " + courseName(course(gb[gSel]?.cid)); window.print(); setTimeout(() => document.title = old, 1000); break; }
+    case "gTakeOver": takeOver(); break;
+    case "gNewHere": { const type = prompt("Art der Bewertung (" + GRADE_TYPES.join(", ") + "):", "Mündlich"); if (type === null) break; const title = prompt("Titel (freiwillig):", "") || ""; const id = "g" + Math.random().toString(36).slice(2, 8); cur.gbook.cols.push({ id, date: cur.date, type: GRADE_TYPES.find(t => t.toLowerCase() === type.trim().toLowerCase()) || type.trim() || "Sonstiges", title: title.trim(), docKey: cur.keys[0] }); cur.gbook.marks[id] = {}; cur.gcol = id; cur.gtool = null; cur.gchanged = true; changed(); renderDoc(); break; }
+    case "sickAdd": {
+      const v = $("#sickName").value, st = plan.students.find(x => `${x.name} (${klass(x.classId)?.name || ""})` === v);
+      if (!st) { toast("Bitte eine Schülerin oder einen Schüler aus der Liste wählen"); break; }
+      if (!maySick(st.classId)) { toast("Keine Berechtigung für diese Klasse"); break; }
+      const from = $("#sickFrom").value || iso(new Date()), to = $("#sickTo").value || from;
+      doku.sick[`${ident.short}|${st.id}|${from}|${Date.now()}`] = { sid: st.id, from, to: to < from ? from : to, note: $("#sickNote").value.trim(), by: ident.short, savedAt: Date.now() };
+      saveNow(); scheduleSync(500); toast(`${st.name} krank gemeldet`); renderKl(); break;
+    }
     case "reconnect": reconnectFolder(); break;
     case "syncNow": syncNow(); break;
     case "addTag": doku.tags.push({ id: "t" + Math.random().toString(36).slice(2, 7), icon: "❗", label: "Neu" }); saveDoku(); renderData(); break;
@@ -1420,10 +2223,18 @@ document.addEventListener("change", e => {
   if (t.id === "meSel") {
     const mine = Object.values(doku.docs).some(d => d.by === myShort());
     if (me && mine && !confirm(`Sie sind als ${teacher(me)?.name} eingetragen. Wirklich zu ${t.selectedOptions[0].textContent} wechseln? Jede Lehrkraft sollte nur sich selbst auswählen.`)) { t.value = me; return; }
-    me = t.value; localStorage.setItem(ME_KEY, me); scheduleSync(300); render();
+    me = t.value; localStorage.setItem(ME_KEY, me); ident = null; gb = {}; roleDraft = null; restoreIdentity(); scheduleSync(300); render();
   }
   if (t.id === "otherSel") { other.id = t.value; render(); }
   if (t.id === "otherSearch") { const o = otherOptions().find(o => o.name === t.value); if (o) { other.id = o.id; t.value = ""; render(); } }
+  if (t.id === "gSel") { gSel = t.value; renderGrades(); }
+  if (t.id === "gScale") { const b = gb[gSel] || myBook(gSel.split("|")[1]); b.data.scale = t.value; saveBook(gSel); renderGrades(); }
+  if (t.dataset.weight) { const b = gb[gSel]; b.data.weights[t.dataset.weight] = +t.value; saveBook(gSel); renderGrades(); }
+  if (t.dataset.role) { const p = roleDraft[t.dataset.rp] ||= { name: allPeople().find(x => x.short === t.dataset.rp)?.name || t.dataset.rp, roles: [], classes: [] }; p.roles = t.checked ? [...new Set([...(p.roles || []), t.dataset.role])] : (p.roles || []).filter(r => r !== t.dataset.role); }
+  if (t.dataset.klc) { const p = roleDraft[t.dataset.klc] ||= { name: t.dataset.klc, roles: [], classes: [] }; p.classes = t.value.split(/[\s,;]+/).filter(Boolean).map(n => plan.classes.find(k => k.name.toLowerCase() === n.toLowerCase())?.id).filter(Boolean); if (p.classes.length && !p.roles.includes("kl")) p.roles.push("kl"); renderKeys(); }
+  if (t.id === "klClass") { kl.classId = t.value; renderKl(); }
+  if (t.id === "klFrom" || t.id === "klTo") { kl[t.id === "klFrom" ? "from" : "to"] = t.value; renderKl(); }
+  if (t.id === "klOnly") { kl.onlyUnexc = t.checked; renderKl(); }
   if (t.id === "repSel") { rep.id = t.value; renderStats(); }
   if (t.id === "repSearch") { const o = repOptions().find(o => o.name === t.value); if (o) { rep.id = o.id; t.value = ""; renderStats(); } }
   if (t.id === "repFrom" || t.id === "repTo") { rep[t.id === "repFrom" ? "from" : "to"] = t.value; if (rep.from > rep.to) [rep.from, rep.to] = [rep.to, rep.from]; renderStats(); }
@@ -1454,6 +2265,7 @@ window.__klassenbuch = { useDir: async h => { dir = h; await syncNow(); }, syncN
 startInterval();
 render();
 restoreFolder();
+restoreIdentity();
 if (!canFolder && Object.keys(doku.docs).length && (!doku.lastExport || Date.now() - doku.lastExport > 7 * 864e5)) setTimeout(() => toast("Tipp: Dokumentation sichern (Reiter „Daten“)"), 1200);
 })();
 </script>

@@ -1,0 +1,5 @@
+sicherung/sicherung.ini
+sicherung/.letzte-sicherung.json
+sicherung/*.zip
+sicherung/*.eml
+tmp-*

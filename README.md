@@ -126,8 +126,22 @@ Erste Zeile = Spaltennamen, bei CSV Trennzeichen Semikolon oder Komma.
 
 **Grenzen:** Wer Schreibrechte auf den Ordner hat, kann die Dateien außerhalb der App (z. B. im IServ-Dateimodul) löschen oder ändern; dagegen helfen die Sicherungskopien und die IServ-Ordnerrechte. Echte Rechte je Person (z. B. „nur Klassenleitung sieht alles“) gibt es erst mit einer Server-Version. Es handelt sich um personenbezogene Schülerdaten: nur auf dienstlich zugelassenen Geräten nutzen.
 
+
+## Rollen, Schlüssel und Noten
+
+- **Persönlicher Schlüssel:** Unter **Daten** legt jede Person einmal einen Schlüssel mit eigenem Passwort an. Er unterschreibt die eigene Datei (niemand kann in fremdem Namen schreiben; veränderte Dateien werden erkannt und ignoriert) und verschlüsselt die Noten. Der private Teil liegt nur mit dem Passwort verschlüsselt im Ordner (`klassenbuch/schluessel`). „Angemeldet bleiben“ nur am eigenen Dienstgerät.
+- **Rollen:** Wer die Rollenverwaltung einrichtet, wird Admin. Admins bestätigen die Schlüssel der Personen (Fingerabdruck mündlich abgleichen) und vergeben Rollen: Klassenleitung (mit Klassen), Schulsozialarbeit, Schulleitung, Verwaltung, Administration. Personen ohne Stundenplan (Verwaltung, Schulsozialarbeit) werden dort angelegt und erscheinen dann unter „Ich bin“. Die Rollenliste ist vom Admin unterschrieben; Fälschungen werden abgelehnt.
+- **Klassenleitung** (Reiter „Klassenleitung“): Fehlzeiten der eigenen Klassen ändern und entschuldigen, einzeln oder für einen ganzen Tag; die Änderung hat Vorrang vor dem Eintrag der Fachlehrkraft und ist dort mit 🔒 markiert. **Schulleitung** und **Admin** dürfen das für alle Klassen.
+- **Krankmeldungen** (Verwaltung, Klassenleitung, Schulleitung): Kind und Zeitraum eintragen; in den Stunden erscheint 🤒 und das Kind ist schon als entschuldigt fehlend vorgemerkt.
+- **Noten:** In jeder Stunde unter „Bewertung“ (Note wählen, über Namen wischen) oder im Reiter **Noten** (Übersicht mit Durchschnitt je Art und Gewichtung, CSV, PDF). Noten sind verschlüsselt und nur für die Lehrkraft und die Admins lesbar; andere Lehrkräfte, Klassenleitung und Schulleitung sehen sie nicht.
+- **Arbeitsblatt-Ergebnisse:** Im Reiter Noten „Arbeitsblatt-Ergebnisse importieren“ und alle Ergebnis-PDFs auf einmal auswählen. Name und richtig/falsch/offen werden ausgelesen, die Note nach einem einstellbaren Prozentschlüssel vorgeschlagen; alles lässt sich vor dem Eintragen ändern.
+- **Freigeben und übergeben** (nur Admin): Notenbuch einer Lehrkraft für eine andere Person laufend lesbar machen oder die Noten einzelner Schüler:innen als Kopie übergeben (Klassen- oder Lehrkraftwechsel); die Empfängerin kann sie in einen eigenen Kurs übernehmen. Freigaben lassen sich zurücknehmen; wer eine laufende Freigabe einmal geöffnet hat, kann aber gesehene Noten nicht „vergessen“.
+- **Passwort vergessen:** neuen Schlüssel anlegen; sobald der Admin ihn bestätigt, werden die bisherigen Noten über den Admin-Schlüssel wiederhergestellt.
+
+**Grenzen:** Die Verschlüsselung schützt das Lesen der Noten wirksam. Löschen oder Überschreiben von Dateien im IServ-Dateimodul kann die App nicht verhindern; dafür gibt es die täglichen Kopien in `klassenbuch/sicherung` und die Sicherung per E-Mail (Ordner `sicherung`). Die erste Rollenliste wird auf jedem Gerät beim ersten Abgleich als vertrauenswürdig gemerkt; deshalb den Admin-Fingerabdruck einmal vergleichen.
+
 ## Fachfarben
 
 Stundenplaner und Lehrkräfte-App nutzen dieselben Farben: Deutsch rot, Mathe blau, Englisch und Fremdsprachen orange, Biologie grün, Physik gelbgrün, Chemie dunkelgrün, NaWi hellgrün, WAT grau, Sport weiß, Kunst lila, Sachunterricht türkis, Musik rosa, Gesellschaftswissenschaften braun. Wahlpflichtfächer (Name beginnt mit „WPU“) erscheinen schwarz mit der Farbe ihres Fachbereichs als Streifen. Im Stundenplaner unter Stammdaten → Fächer lässt sich jede Farbe ändern; sie wird mit der Plandatei gespeichert und gilt dann auch in der Lehrkräfte-App.
 
-`node tests/unterricht-test.js` prüft die App im Browser (Playwright) mit `tests/fixtures/plan-beispiel.json`, einschließlich zweier Lehrkräfte an einem gemeinsamen Ordner.
+`node tests/unterricht-test.js` prüft die App im Browser (Playwright) mit `tests/fixtures/plan-beispiel.json`, einschließlich zweier Lehrkräfte an einem gemeinsamen Ordner. `node tests/sicherheit-test.js` prüft Schlüssel, Rollen, verschlüsselte Noten, Freigaben, Klassenleitung, Krankmeldungen, Arbeitsblatt-Import und das Erkennen veränderter Dateien.
