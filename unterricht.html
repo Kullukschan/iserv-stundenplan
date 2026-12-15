@@ -50,6 +50,11 @@ h2 { font-size:17px; margin:0 0 10px; }
 .card.click:hover { outline:2px solid var(--accent); }
 .card.ev { background:repeating-linear-gradient(135deg,#eceff3 0 6px,#e3e7ec 6px 12px); font-style:italic; }
 .card .state { position:absolute; top:3px; right:5px; font-size:13px; }
+.vptab tr.open td { background:#fff7ed; }
+#vpWrap tr.today td { background:#eff6ff; }
+@media print { body.print-vp #vpWrap > .panel:not(.vpprint) { display:none !important; } body:not(.print-vp) #tab-vp { display:none !important; } }
+.card.subcard { outline:3px dashed #0ea5e9; outline-offset:-3px; }
+.card .subl { font-weight:700; }
 .card.cancelled { opacity:.55; background-image:repeating-linear-gradient(135deg, transparent 0 8px, rgba(255,255,255,.45) 8px 14px) !important; }
 .card.cancelled b { text-decoration:line-through; }
 .tool.small { min-height:34px; padding:5px 10px; font-size:13px; }
@@ -215,7 +220,7 @@ input[type=date] { border:1px solid var(--line); border-radius:10px; padding:7px
   @page { size:A4; margin:14mm; }
   html, body { background:#fff; font-size:12px; }
   main { padding:0; max-width:none; }
-  main > section:not(#tab-stats) { display:none !important; }
+  main > section:not(#tab-stats):not(#tab-vp) { display:none !important; }
   #report .rep { border:none; padding:0; }
   .tile2, .bars tr, .replist tr { break-inside:avoid; }
   .bar, .weeks .wk .col2, .exb, .ab, .sf, .examrow td, .cancelrow td { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
@@ -237,6 +242,7 @@ input[type=date] { border:1px solid var(--line); border-radius:10px; padding:7px
     <button data-tab="stats">Auswertung</button>
     <button data-tab="grades">Noten</button>
     <button data-tab="kl" id="klTabBtn" hidden>Klassenleitung</button>
+    <button data-tab="vp" id="vpTabBtn" hidden>Vertretung</button>
     <button data-tab="conf">Konflikte <span id="confBadge" class="badge" hidden></span></button>
     <button data-tab="data">Daten</button>
   </nav>
@@ -305,6 +311,7 @@ input[type=date] { border:1px solid var(--line); border-radius:10px; padding:7px
 
   <section id="tab-grades" hidden><div id="gradesWrap"></div></section>
   <section id="tab-kl" hidden><div id="klWrap"></div></section>
+  <section id="tab-vp" hidden><div id="vpWrap"></div></section>
 
   <section id="tab-conf" hidden>
     <div class="panel">
@@ -440,7 +447,7 @@ const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); retu
 // stehen, damit der Abgleich sie nicht wiederherstellt. members[Kurs] = { ids, by, savedAt }, res[Konflikt] = { choice, text, by, savedAt }.
 let plan = load(PLAN_KEY, null);
 let doku = load(DOKU_KEY, null) || {};
-doku.version = 3; doku.docs ||= {}; doku.members ||= {}; doku.res ||= {}; doku.over ||= {}; doku.sick ||= {}; doku.grades ||= {}; doku.grants ||= {}; doku.history ||= {}; doku.tags ||= structuredClone(DEFAULT_TAGS); doku.syncMin ||= 5;
+doku.version = 3; doku.staff ||= {}; doku.subs ||= {}; doku.docs ||= {}; doku.members ||= {}; doku.res ||= {}; doku.over ||= {}; doku.sick ||= {}; doku.grades ||= {}; doku.grants ||= {}; doku.history ||= {}; doku.tags ||= structuredClone(DEFAULT_TAGS); doku.syncMin ||= 5;
 for (const [k, v] of Object.entries(doku.members)) if (Array.isArray(v)) doku.members[k] = { ids: v, savedAt: 1 };
 let shared = load(SHARED_KEY, {}); // { Kürzel: { docs, members, res, savedAt, file } } aus dem gemeinsamen Ordner
 let me = localStorage.getItem(ME_KEY) || "";
@@ -522,7 +529,7 @@ async function unseal(blob) {
 }
 
 // ---------- Personen und Rollen ----------
-const ROLE_NAMES = { kl: "Klassenleitung", ssa: "Schulsozialarbeit", sl: "Schulleitung", verw: "Verwaltung", admin: "Administration" };
+const ROLE_NAMES = { kl: "Klassenleitung", ssa: "Schulsozialarbeit", sl: "Schulleitung", vp: "Vertretungsplanung", verw: "Verwaltung", admin: "Administration" };
 let ident = null;                      // entsperrter eigener Schlüssel (nur im Speicher)
 let keyFiles = load(KEYS_KEY, {});     // öffentliche Schlüssel aller Personen (aus dem Ordner)
 let roles = load(ROLES_KEY, null);     // geprüfte Rollenliste { people: { Kürzel: { name, roles, classes, fp, signPub, encPub } }, by, savedAt }
@@ -541,6 +548,12 @@ const canOverride = (short, classId) => trusted(short) && (hasRole(short, "kl", 
 const canSick = (short, classId) => trusted(short) && (hasRole(short, "verw") || hasRole(short, "kl", classId) || hasRole(short, "sl") || isAdmin(short));
 const mayOverride = classId => !!ident && rolesOn() && (hasRole(ident.short, "kl", classId) || hasRole(ident.short, "sl") || isAdmin(ident.short));
 const maySick = classId => !!ident && rolesOn() && (hasRole(ident.short, "verw") || hasRole(ident.short, "kl", classId) || hasRole(ident.short, "sl") || isAdmin(ident.short));
+// Vertretungsplanung: Vertretungen und Entfall setzen (vp, Schulleitung, Admin); Abwesenheiten von Personal eintragen (zusätzlich Verwaltung)
+const VP_ROLES = ["vp", "sl", "admin"], STAFF_ROLES = ["vp", "sl", "admin", "verw"];
+const canVp = short => trusted(short) && VP_ROLES.some(r => hasRole(short, r));
+const mayVp = () => !!ident && rolesOn() && VP_ROLES.some(r => hasRole(ident.short, r));
+const mayStaff = () => !!ident && rolesOn() && STAFF_ROLES.some(r => hasRole(ident.short, r));
+const staffPubs = () => Object.fromEntries(Object.entries(roles?.people || {}).filter(([, p]) => STAFF_ROLES.some(r => (p.roles || []).includes(r)) && p.encPub).map(([s, p]) => [s, p.encPub]));
 const adminPubs = () => Object.fromEntries(Object.entries(roles?.people || {}).filter(([, p]) => (p.roles || []).includes("admin") && p.encPub).map(([s, p]) => [s, p.encPub]));
 // Rollenliste prüfen: unterschrieben von einem Admin, den dieses Gerät schon kennt (beim ersten Mal: von einem Admin der Liste selbst)
 async function acceptRoles(file) {
@@ -585,7 +598,12 @@ const byName = (a, b) => sortName(a).localeCompare(sortName(b), "de");
 const newer = (a, b) => !a ? b : !b ? a : (a.savedAt || 0) >= (b.savedAt || 0) ? a : b;
 function sharedGet(field, k) { let v = doku[field][k]; for (const sh of Object.values(shared)) v = newer(v, sh[field]?.[k]); return v; }
 const getDoc = k => {
-  const d = sharedGet("docs", k); if (!d || d.deleted) return null;
+  const d = sharedGet("docs", k);
+  if (!d || d.deleted) {
+    // Entfall durch die Vertretungsplanung (solange die Lehrkraft nichts anderes dokumentiert hat)
+    const v = subGet(k); if (v?.type !== "entfall" || (d?.deleted && d.savedAt > v.savedAt)) return null;
+    return { date: v.date, courseId: v.courseId, from: v.from, to: v.to, units: 1, labels: v.label ? [v.label] : undefined, cancel: { reason: "Lehrkraft abwesend", text: v.note || "", vp: v.by }, topic: "", homework: "", note: "", att: {}, marks: {}, notes: {}, checked: false, by: v.by, savedAt: v.savedAt, virtual: true };
+  }
   const o = overIdx().get(k); if (!o || d.cancel) return d;
   // Änderungen der Klassenleitung haben Vorrang
   const c = structuredClone(d); c.locked = {};
@@ -593,7 +611,8 @@ const getDoc = k => {
   return c;
 };
 function allKeys(field) { const ks = new Set(Object.keys(doku[field])); for (const sh of Object.values(shared)) Object.keys(sh[field] || {}).forEach(k => ks.add(k)); return ks; }
-function allDocs() { const out = []; for (const k of allKeys("docs")) { const d = getDoc(k); if (d) out.push([k, d]); } return out; }
+function subGet(k) { const x = sharedGet("subs", k); return x && !x.deleted && canVp(x.by) ? x : null; }
+function allDocs() { const out = []; for (const k of new Set([...allKeys("docs"), ...allKeys("subs")])) { const d = getDoc(k); if (d) out.push([k, d]); } return out; }
 
 // Kursliste: gemeinsame Liste der Lehrkraft > Liste aus der Planung > alle Schüler der Klassen.
 function rawMembers(c) {
@@ -766,16 +785,17 @@ function renderWeek(items, { clickable, showTeacher, showClass }) {
     }
     if (clickable) {
       blocks.filter(b => b.day === di).forEach(b => {
-        const st = blockStatus(date, b), it = b.items[0];
-        cards += `<div class="card click ${st === "cancel" ? "cancelled" : ""} ${b.items.length > 1 ? "dbl" : ""} ${farbeVon(it.c).dark ? "dark" : ""}" data-block="${blocks.indexOf(b)}" data-date="${date}" style="top:${(b.from - lo) * PX}px;height:${(b.to - b.from) * PX - 2}px;${fachStil(farbeVon(it.c))}">
+        const st = blockStatus(date, b), it = b.items[0], sb = it.subFor ? null : subGet(keyOf(date, it));
+        cards += `<div class="card click ${it.subFor ? "subcard" : ""} ${st === "cancel" ? "cancelled" : ""} ${b.items.length > 1 ? "dbl" : ""} ${farbeVon(it.c).dark ? "dark" : ""}" data-block="${blocks.indexOf(b)}" data-date="${date}" style="top:${(b.from - lo) * PX}px;height:${(b.to - b.from) * PX - 2}px;${fachStil(farbeVon(it.c))}">
           <span class="state" title="${st === "cancel" ? "entfällt" : st === "done" ? "dokumentiert" : st === "part" ? "teilweise dokumentiert" : "noch nicht dokumentiert"}">${st === "cancel" ? "🚫" : st === "done" ? "✅" : st === "part" ? "◐" : "✏️"}</span>
           <b>${esc(subjectShort(it.c.subject))} ${esc(classNames(it.c))}</b>
+          ${it.subFor ? `<div class="meta subl">🔁 Vertretung für ${esc(it.subFor)}</div>` : sb?.type === "vertretung" ? `<div class="meta subl">🔁 vertreten durch ${esc(sb.sub)}</div>` : ""}
           <div class="meta">${esc(stdLabel(b.items))} Std · ${esc(room(it.roomId)?.name || "")}${b.items.length === 2 ? " · Doppelstunde" : b.items.length > 2 ? ` · ${b.items.length} Stunden am Stück` : ""}</div></div>`;
       });
     } else {
       items.filter(i => i.kind === "lesson" && i.day === di).forEach(it => {
-        const t = teacher(it.c.teacherId), cov = docCovering(idx, date, it);
-        const line2 = [showTeacher ? t?.short : "", showClass ? classNames(it.c) : "", room(it.roomId)?.name].filter(Boolean).join(" · ");
+        const t = teacher(it.c.teacherId), cov = docCovering(idx, date, it), sb = subGet(keyOf(date, it));
+        const line2 = [sb?.type === "vertretung" ? "🔁 " + sb.sub : "", showTeacher ? t?.short : "", showClass ? classNames(it.c) : "", room(it.roomId)?.name].filter(Boolean).join(" · ");
         cards += `<div class="card ${cov ? "click" : ""} ${cov?.[1]?.cancel ? "cancelled" : ""} ${farbeVon(it.c).dark ? "dark" : ""}" ${cov ? `data-ro="${esc(cov[0])}"` : ""} style="top:${(it.from - lo) * PX}px;height:${(it.to - it.from) * PX - 2}px;${fachStil(farbeVon(it.c))}" title="${esc(`${courseName(it.c)}\n${t?.name || ""}\n${fmt(it.from)}–${fmt(it.to)}${it.band ? "\nSchiene " + it.band.name : ""}${cov ? "\nKlicken: Klassenbuch-Eintrag ansehen" : ""}`)}">
           ${cov ? `<span class="state" ${cov[1].cancel ? `title="entfällt: ${esc(cancelText(cov[1].cancel))}"` : ""}>${cov[1].cancel ? "🚫" : "📖"}</span>` : ""}<b>${it.band ? "≡ " : ""}${esc(subjectShort(it.c.subject))}${showClass ? "" : " " + esc(classNames(it.c))}</b><div class="meta">${esc(line2)}</div></div>`;
       });
@@ -793,11 +813,25 @@ function renderMe() {
   if (!plan) { $("#meWrap").innerHTML = ""; return; }
   if (!me) { $("#meWrap").innerHTML = `<div class="panel">Bitte oben rechts auswählen, wer Sie sind.</div>`; return; }
   if (!teacher(me)) { $("#meWrap").innerHTML = `<div class="panel">Sie haben keinen eigenen Stundenplan. Pläne, Klassenbuch und Berichte finden Sie unter „Pläne ansehen“ und „Auswertung“${klClasses().length ? ", Krankmeldungen und Fehlzeiten unter „Klassenleitung“" : ""}.</div>`; return; }
-  const items = itemsFor("teacher", me);
+  const items = [...itemsFor("teacher", me), ...subItemsForWeek(myShort())];
   const open = findConflicts().filter(c => c.open && involvesMe(c)).length;
   $("#meWrap").innerHTML = (open ? `<div class="warnbox no-print">⚠️ ${open === 1 ? "Ein Kind sitzt" : open + " Kinder sitzen"} laut Kurslisten zur selben Zeit in einem Ihrer Kurse und in einem anderen Kurs. <button data-tab="conf">Konflikte ansehen</button></div>` : "")
     + weekBar() + `<p class="hint no-print">Auf eine Stunde tippen, um Thema, Fehlzeiten und Auffälligkeiten einzutragen. ✏️ offen · ✅ dokumentiert · ◐ teilweise.</p>` + renderWeek(items, { clickable: true });
 }
+// Vertretungen, die ich in der angezeigten Woche übernehme
+function subItemsForWeek(short) {
+  const out = []; if (!short) return out;
+  const lessons = allItems().filter(i => i.kind === "lesson");
+  for (let di = 0; di < 5; di++) {
+    const date = iso(addDays(week, di));
+    for (const x of subsOn(date)) if (x.type === "vertretung" && x.sub === short) {
+      const it = lessons.find(i => i.c.id === x.courseId && i.day === di && fmt(i.from) === x.from);
+      if (it) out.push({ ...it, subFor: teacher(it.c.teacherId)?.short || "?" });
+    }
+  }
+  return out;
+}
+function subsOn(date) { return [...allKeys("subs")].map(subGet).filter(x => x && x.date === date); }
 function otherOptions() {
   if (!plan) return [];
   if (other.kind === "teacher") return plan.teachers.map(t => ({ id: t.id, name: `${t.short} – ${t.name}` })).sort((a, b) => a.name.localeCompare(b.name, "de"));
@@ -842,9 +876,11 @@ function render() {
   renderTop(); renderSync();
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
   $("#klTabBtn").hidden = !(plan && klClasses().length);
-  for (const t of ["me", "others", "stats", "grades", "kl", "conf", "data"]) $("#tab-" + t).hidden = t !== tab;
+  $("#vpTabBtn").hidden = !(plan && (mayVp() || mayStaff()));
+  for (const t of ["me", "others", "stats", "grades", "kl", "vp", "conf", "data"]) $("#tab-" + t).hidden = t !== tab;
   if (tab === "grades") renderGrades();
   if (tab === "kl") renderKl();
+  if (tab === "vp") renderVp();
   if (tab === "me") renderMe();
   if (tab === "others") renderOthers();
   if (tab === "stats") renderStats();
@@ -889,7 +925,7 @@ function commit() {
     if (sig(d) === sig(o)) continue;
     if (o) { doku.history[k] = [{ at: now, doc: o }, ...(doku.history[k] || [])].slice(0, 5); }
     const clean = hasContent(d) ? Object.assign(structuredClone(d), { by, savedAt: now }) : null;
-    if (clean) delete clean.locked;
+    if (clean) { delete clean.locked; delete clean.virtual; }
     doku.docs[k] = clean || { deleted: true, by, savedAt: now, date: cur.date, courseId: cur.block.c.id };
   }
   if (cur.gbook) for (const x of badGrades()) { delete cur.gbook.marks[x.col][x.sid]; cur.gchanged = true; }
@@ -1124,7 +1160,7 @@ function suggestOral(book, members, count = 5) {
   return out;
 }
 function gradePanel(members) {
-  if (!hasCrypto) return "";
+  if (!hasCrypto || cur.block.items[0].subFor) return "";
   if (!ident) return `<div class="panel"><div class="row"><h2 style="margin:0">Bewertung</h2><span class="spacer"></span><button data-act="${doku.keyfile?.owner === myShort() ? "unlock" : "newKey"}">🔒 ${doku.keyfile?.owner === myShort() ? "Schlüssel entsperren" : "Persönlichen Schlüssel anlegen"}, um Noten einzutragen</button></div></div>`;
   ensureGBook();
   const book = cur.gbook, here = book.cols.filter(c => c.docKey === cur.keys[0]), col = book.cols.find(c => c.id === cur.gcol);
@@ -1631,7 +1667,7 @@ async function restoreFolder() {
 function scheduleSync(ms) { if (!dir) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms); }
 function startInterval() { clearInterval(syncInterval); syncInterval = setInterval(() => syncNow(), doku.syncMin * 60000); }
 async function writeText(folder, name, text) { const w = await (await folder.getFileHandle(name, { create: true })).createWritable(); await w.write(text); await w.close(); }
-const FIELDS = ["docs", "members", "res", "over", "sick", "grades", "grants"];
+const FIELDS = ["docs", "members", "res", "over", "sick", "grades", "grants", "staff", "subs"];
 async function syncNow() {
   if (!dir || syncBusy) return;
   syncBusy = true; sync.state = "busy"; renderSync();
@@ -2139,6 +2175,76 @@ function klClasses() {
   const all = hasRole(ident.short, "sl") || isAdmin(ident.short) || hasRole(ident.short, "verw");
   return plan.classes.filter(k => all || hasRole(ident.short, "kl", k.id)).sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
 }
+// ---------- Vertretungsplanung (nur mit Rolle und entsperrtem Schlüssel) ----------
+const vp = { date: "" };
+let staffPlain = {}; // entschlüsselte Abwesenheiten: Schlüssel → { short, from, to, note }
+async function loadStaff() {
+  const out = {};
+  if (ident) for (const k of allKeys("staff")) { const x = sharedGet("staff", k); if (!x || x.deleted || !canStaffBy(x.by)) continue; try { const r = await unseal(x.sealed); if (r) out[k] = r.obj; } catch { } }
+  staffPlain = out;
+}
+const canStaffBy = short => trusted(short) && STAFF_ROLES.some(r => hasRole(short, r));
+const staffName = short => teacherByShort(short)?.name || personOf(short)?.name || short;
+function staffOn(date) { const m = new Map(); for (const x of Object.values(staffPlain)) if (date >= x.from && date <= (x.to || x.from)) m.set(x.short, x); return m; }
+function vpLessons(date) {
+  const di = (new Date(date + "T12:00").getDay() + 6) % 7;
+  return di > 4 ? [] : allItems().filter(i => i.kind === "lesson" && i.day === di).sort((a, b) => a.from - b.from);
+}
+// Wer hat zur Zeit der Stunde frei? (nicht abwesend, keine eigene Stunde, keine andere Vertretung)
+function freeTeachers(date, it, absent) {
+  const ls = vpLessons(date), subs = subsOn(date);
+  const busy = new Set(ls.filter(i => i.from < it.to && it.from < i.to).map(i => teacher(i.c.teacherId)?.short));
+  for (const x of subs) if (x.type === "vertretung" && x.from < fmt(it.to) && fmt(it.from) < x.to) busy.add(x.sub);
+  const count = {}; for (const x of subs) if (x.type === "vertretung") count[x.sub] = (count[x.sub] || 0) + 1;
+  const all = plan.teachers.filter(t => !absent.has(t.short));
+  const free = all.filter(t => !busy.has(t.short)).sort((a, b) => (count[a.short] || 0) - (count[b.short] || 0) || a.short.localeCompare(b.short, "de"));
+  return { free, other: all.filter(t => busy.has(t.short)), count };
+}
+async function renderVp() {
+  const w = $("#vpWrap");
+  if (!ident || !rolesOn() || !(mayVp() || mayStaff())) { w.innerHTML = `<div class="panel">🔒 Dieser Bereich ist nur für die Vertretungsplanung, Schulleitung, Verwaltung und Administration. Bitte mit dem eigenen Schlüssel anmelden (oben rechts).</div>`; return; }
+  const run = vp.run = (vp.run || 0) + 1;
+  await loadStaff();
+  if (run !== vp.run) return; // ein neuerer Aufruf zeichnet
+  if (!vp.date) vp.date = iso(new Date());
+  const date = vp.date, absent = staffOn(date), today = iso(new Date());
+  const people = [...plan.teachers.map(t => [t.short, t.name]), ...Object.entries(roles?.people || {}).filter(([s]) => !teacherByShort(s)).map(([s, p]) => [s, p.name || s])].sort((a, b) => a[0].localeCompare(b[0], "de"));
+  const list = Object.entries(staffPlain).filter(([, x]) => (x.to || x.from) >= (date < today ? date : today)).sort((a, b) => a[1].from.localeCompare(b[1].from) || a[1].short.localeCompare(b[1].short));
+  const ls = vpLessons(date), di = (new Date(date + "T12:00").getDay() + 6) % 7;
+  const affected = [...absent.keys()].sort().map(sh => ({ sh, x: absent.get(sh), items: ls.filter(i => teacher(i.c.teacherId)?.short === sh) }));
+  const subs = subsOn(date).sort((a, b) => a.from.localeCompare(b.from));
+  const row = (it) => {
+    const k = keyOf(date, it), x = subGet(k), { free, other, count } = freeTeachers(date, it, absent);
+    const status = x ? (x.type === "entfall" ? `<b>🚫 Entfall</b>` : `<b>🔁 ${esc(x.sub)}</b> <span class="hint">${esc(staffName(x.sub))}</span>`) + (x.note ? `<br><span class="hint">${esc(x.note)}</span>` : "") : `<span class="warn">offen</span>`;
+    return `<tr class="${x ? "" : "open"}"><td>${esc(it.label)}.<br><span class="hint">${fmt(it.from)}–${fmt(it.to)}</span></td><td><b>${esc(courseName(it.c))}</b><br><span class="hint">Raum ${esc(room(it.roomId)?.name || "–")}</span></td><td>${status}</td>
+      <td class="no-print">${mayVp() ? `<div class="row"><select data-vpsub="${esc(k)}"><option value="">Vertretung durch …</option><optgroup label="frei">${free.map(t => `<option value="${esc(t.short)}">${esc(t.short)} – ${esc(t.name)}${count[t.short] ? ` (${count[t.short]} heute)` : ""}</option>`).join("")}</optgroup><optgroup label="hat zu der Zeit Unterricht">${other.map(t => `<option value="${esc(t.short)}">${esc(t.short)} – ${esc(t.name)}</option>`).join("")}</optgroup></select>
+        <button data-vpcancel="${esc(k)}">🚫 Entfall</button>${x ? `<button data-vpdel="${esc(k)}">zurücknehmen</button>` : ""}</div>
+        <input type="text" data-vpnote="${esc(k)}" value="${esc(x?.note || "")}" placeholder="Hinweis, z. B. Aufgaben liegen im Fach" style="width:100%;margin-top:4px">` : `<span class="hint">nur Vertretungsplanung</span>`}</td></tr>`;
+  };
+  w.innerHTML = `
+  <div class="panel no-print"><div class="row"><h2 style="margin:0">Vertretungsplanung</h2><span class="spacer"></span>
+    <button data-vpday="-1">◀</button><input type="date" id="vpDate" value="${date}"><button data-vpday="1">▶</button><button data-vpday="0">Heute</button>
+    <button class="primary" data-act="vpPrint">⤓ Vertretungsplan drucken</button></div>
+    <p class="hint">🔒 Nur für Vertretungsplanung, Schulleitung, Verwaltung und Administration. Abwesenheiten sind verschlüsselt und nur für diese Rollen lesbar. Vertretungen und Entfall sehen alle in ihren Plänen.</p></div>
+  ${mayStaff() ? `<div class="panel no-print"><h2>Abwesende Lehrkräfte und Mitarbeitende</h2>
+    <div class="row"><select id="stPerson"><option value="">Person wählen …</option>${people.map(([s, n]) => `<option value="${esc(s)}">${esc(s)} – ${esc(n)}</option>`).join("")}</select>
+      <label>von <input type="date" id="stFrom" value="${date}"></label><label>bis <input type="date" id="stTo" value="${date}"></label>
+      <input type="text" id="stNote" placeholder="z. B. krank, Fortbildung, Klassenfahrt"><button class="primary" data-act="staffAdd">Eintragen</button></div>
+    <p class="hint">Bitte keine Diagnosen eintragen.</p>
+    ${list.length ? `<table class="list"><tr><th>Person</th><th>Zeitraum</th><th>Hinweis</th><th></th></tr>${list.map(([k, x]) => `<tr class="${absent.has(x.short) ? "today" : ""}"><td><b>${esc(x.short)}</b> ${esc(staffName(x.short))}</td><td>${deDate(x.from)}${x.to && x.to !== x.from ? " – " + deDate(x.to) : ""}</td><td>${esc(x.note || "")}</td><td><button data-staffdel="${esc(k)}">entfernen</button></td></tr>`).join("")}</table>` : `<p class="hint">Keine Abwesenheiten eingetragen.</p>`}</div>` : ""}
+  <div class="panel"><h2>${di > 4 ? "Wochenende" : `${DAY_NAMES[di]}, ${deDate(date)}: betroffene Stunden`}</h2>
+    ${!affected.length ? `<p class="hint">Für diesen Tag ist niemand als abwesend eingetragen.</p>` : affected.map(a => `<h3 style="margin:14px 0 6px">${esc(a.sh)} – ${esc(staffName(a.sh))} <span class="hint">${esc(a.x.note || "")}</span></h3>
+      ${a.items.length ? `<table class="list vptab"><tr><th>Std.</th><th>Kurs</th><th>Regelung</th><th class="no-print"></th></tr>${a.items.map(row).join("")}</table>` : `<p class="hint">Keine Stunden im Plan.</p>`}`).join("")}</div>
+  <div class="panel vpprint"><h2>Vertretungsplan ${di <= 4 ? DAY_NAMES[di] + ", " : ""}${deDate(date)}</h2>
+    ${subs.length ? `<table class="list"><tr><th>Std.</th><th>Klasse</th><th>Fach</th><th>statt</th><th>Vertretung</th><th>Raum</th><th>Hinweis</th></tr>${subs.map(x => { const c = course(x.courseId); return `<tr><td>${esc(x.label || "")}. ${esc(x.from)}</td><td>${esc(classNames(c))}</td><td>${esc(c?.subject || "")}</td><td>${esc(teacher(c?.teacherId)?.short || "")}</td><td><b>${x.type === "entfall" ? "🚫 Entfall" : esc(x.sub)}</b></td><td>${esc(room(x.roomId || c?.roomId)?.name || "")}</td><td>${esc(x.note || "")}</td></tr>`; }).join("")}</table>` : `<p class="hint">Noch keine Vertretungen für diesen Tag.</p>`}</div>`;
+}
+function setSub(k, type, sub) {
+  const [date, cid, from] = k.split("|");
+  const it = vpLessons(date).find(i => i.c.id === cid && fmt(i.from) === from); if (!it) return;
+  const note = document.querySelector(`[data-vpnote="${CSS.escape(k)}"]`)?.value.trim() || "";
+  doku.subs[k] = { date, courseId: cid, from, to: fmt(it.to), label: it.label, roomId: it.roomId || "", type, sub: sub || "", note, by: ident.short, savedAt: Date.now() };
+  saveNow(); scheduleSync(500); toast(type === "entfall" ? "Entfall eingetragen" : `Vertretung durch ${sub} eingetragen`); renderVp();
+}
 function renderKl() {
   const w = $("#klWrap");
   if (!ident || !rolesOn()) { w.innerHTML = `<div class="panel">Dieser Bereich ist für Klassenleitung, Schulleitung, Verwaltung und Administration. Bitte Schlüssel entsperren${rolesOn() ? "" : " (die Rollenverwaltung ist noch nicht eingerichtet)"}.</div>`; return; }
@@ -2379,6 +2485,10 @@ document.addEventListener("click", e => {
   if (t.dataset.klexc) { const [k, sid] = splitKey(t.dataset.klexc); const a = getDoc(k)?.att?.[sid]; if (a) { setOverride(k, sid, { ...a, exc: true }, "entschuldigt"); renderKl(); } return; }
   if (t.dataset.kledit) { const [k, sid] = splitKey(t.dataset.kledit); klEdit(k, sid); return; }
   if (t.dataset.klday) { const [sid, date] = t.dataset.klday.split("|"); const note = prompt("Begründung (z. B. Entschuldigung der Eltern):", "Entschuldigung liegt vor"); if (note === null) return; for (const [k, d] of allDocs()) if (d.date === date && d.att?.[sid] && !d.att[sid].exc) setOverride(k, sid, { ...d.att[sid], exc: true }, note); renderKl(); return; }
+  if (t.dataset.vpcancel) { if (mayVp()) setSub(t.dataset.vpcancel, "entfall"); return; }
+  if (t.dataset.vpdel) { const x = sharedGet("subs", t.dataset.vpdel); if (x && mayVp()) { doku.subs[t.dataset.vpdel] = { ...x, deleted: true, by: ident.short, savedAt: Date.now() }; saveNow(); scheduleSync(500); renderVp(); } return; }
+  if (t.dataset.vpday !== undefined) { vp.date = +t.dataset.vpday ? iso(addDays(new Date(vp.date + "T12:00"), +t.dataset.vpday)) : iso(new Date()); renderVp(); return; }
+  if (t.dataset.staffdel) { const x = sharedGet("staff", t.dataset.staffdel); if (x && mayStaff()) { doku.staff[t.dataset.staffdel] = { deleted: true, by: ident.short, savedAt: Date.now() }; saveNow(); scheduleSync(500); renderVp(); } return; }
   if (t.dataset.sickdel) { const x = sharedGet("sick", t.dataset.sickdel); doku.sick[t.dataset.sickdel] = { ...x, deleted: true, by: ident.short, savedAt: Date.now() }; saveNow(); scheduleSync(500); renderKl(); return; }
   if (t.dataset.mins) { cur.mins = +t.dataset.mins; renderDoc(); return; }
   if (t.dataset.mode) { setMode(t.dataset.mode); return; }
@@ -2434,6 +2544,14 @@ document.addEventListener("click", e => {
       renderDoc(); break;
     }
     case "gNewHere": { const type = prompt("Art der Bewertung (" + GRADE_TYPES.join(", ") + "):", "Mündlich"); if (type === null) break; const title = prompt("Titel (freiwillig):", "") || ""; const id = "g" + Math.random().toString(36).slice(2, 8); cur.gbook.cols.push({ id, date: cur.date, type: GRADE_TYPES.find(t => t.toLowerCase() === type.trim().toLowerCase()) || type.trim() || "Sonstiges", title: title.trim(), docKey: cur.keys[0], docKeys: [...cur.keys] }); cur.gbook.marks[id] = {}; cur.gcol = id; cur.gtool = null; cur.gchanged = true; changed(); renderDoc(); break; }
+    case "staffAdd": {
+      const sh = $("#stPerson").value; if (!sh) { toast("Bitte eine Person wählen"); break; }
+      const from = $("#stFrom").value || vp.date, to = $("#stTo").value || from;
+      const obj = { short: sh, from, to: to < from ? from : to, note: $("#stNote").value.trim() };
+      (async () => { const { sealed } = await seal(obj, staffPubs()); doku.staff[`${ident.short}|${Date.now()}|${Math.random().toString(36).slice(2, 7)}`] = { sealed, by: ident.short, savedAt: Date.now() }; saveNow(); scheduleSync(500); toast(`${sh} als abwesend eingetragen`); renderVp(); })();
+      break;
+    }
+    case "vpPrint": { const old = document.title; document.title = "Vertretungsplan " + deDate(vp.date); document.body.classList.add("print-vp"); window.print(); setTimeout(() => { document.title = old; document.body.classList.remove("print-vp"); }, 1000); break; }
     case "sickAdd": {
       const v = $("#sickName").value, st = plan.students.find(x => `${x.name} (${klass(x.classId)?.name || ""})` === v);
       if (!st) { toast("Bitte eine Schülerin oder einen Schüler aus der Liste wählen"); break; }
@@ -2459,6 +2577,9 @@ document.addEventListener("input", e => {
   if (t.dataset.taglabel !== undefined) { doku.tags[+t.dataset.taglabel].label = t.value; saveDoku(); }
 });
 document.addEventListener("change", e => {
+  if (e.target.dataset.vpsub !== undefined) { if (e.target.value && mayVp()) setSub(e.target.dataset.vpsub, "vertretung", e.target.value); return; }
+  if (e.target.id === "vpDate") { vp.date = e.target.value || iso(new Date()); renderVp(); return; }
+  if (e.target.dataset.vpnote !== undefined) { const k = e.target.dataset.vpnote, x = sharedGet("subs", k); if (x && !x.deleted && mayVp()) { doku.subs[k] = { ...x, note: e.target.value.trim(), by: ident.short, savedAt: Date.now() }; saveNow(); scheduleSync(500); toast("Hinweis gespeichert"); } return; }
   const t = e.target;
   if (t.id === "meSel") {
     const mine = Object.values(doku.docs).some(d => d.by === myShort());
