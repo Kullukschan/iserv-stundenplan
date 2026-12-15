@@ -107,6 +107,8 @@ dialog::backdrop { background:rgba(15,23,42,.4); }
 .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#1f2933; color:#fff; padding:10px 16px; border-radius:12px; z-index:100; font-size:14px; }
 .membergrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px,1fr)); gap:4px; max-height:50vh; overflow:auto; margin:8px 0; }
 .badge { display:inline-block; min-width:20px; padding:0 6px; border-radius:999px; background:var(--abs); color:#fff; font-size:12px; font-weight:700; }
+.badge[hidden] { display:none; }
+.tile2.zero { opacity:.45; }
 .warnbox { background:#fff7ed; border:1px solid #fdba74; border-radius:12px; padding:10px 12px; margin-bottom:12px; }
 .okbox { background:#f0fdf4; border:1px solid #86efac; border-radius:12px; padding:10px 12px; margin-bottom:8px; }
 .sum { border:1px solid var(--line); border-radius:12px; margin:8px 0; overflow:hidden; }
@@ -136,7 +138,54 @@ dialog::backdrop { background:rgba(15,23,42,.4); }
   header { position:static; }
   header h1 { font-size:15px; }
 }
-@media print { header, .weekbar, .daytabs, .no-print { display:none !important; } }
+@media print { header, .weekbar, .daytabs, .no-print, .toast { display:none !important; } }
+/* Berichte */
+.rf { display:flex; flex-direction:column; gap:10px; }
+.rfrow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.rfl { width:80px; font-weight:600; color:var(--muted); font-size:13px; }
+input[type=date] { border:1px solid var(--line); border-radius:10px; padding:7px 10px; min-height:40px; background:#fff; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; }
+.chip { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:999px; padding:6px 12px; background:#fff; cursor:pointer; user-select:none; font-size:14px; }
+.chip input { display:none; }
+.chip.on { background:var(--accent-soft); border-color:#9db8f5; color:#1e40af; font-weight:600; }
+#report .rep { background:#fff; border:1px solid var(--line); border-radius:14px; padding:22px 26px; }
+.rephead { display:flex; justify-content:space-between; gap:16px; border-bottom:2px solid var(--ink); padding-bottom:10px; margin-bottom:16px; }
+.rephead h1 { font-size:22px; margin:0; }
+.rephead .sub { color:var(--muted); font-size:13px; text-align:right; }
+.tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; margin-bottom:18px; }
+.tile2 { border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
+.tile2 .v { font-size:28px; font-weight:700; line-height:1.1; font-variant-numeric:tabular-nums; }
+.tile2 .l { font-size:12px; color:var(--muted); }
+.tile2 .s { font-size:12px; color:var(--muted); }
+.rep h2 { font-size:16px; margin:18px 0 8px; }
+.bars { width:100%; border-collapse:collapse; font-size:13px; }
+.bars td, .bars th { padding:4px 6px; border-bottom:1px solid #eef1f4; text-align:left; vertical-align:middle; }
+.bars th { font-weight:600; color:var(--muted); font-size:12px; }
+.bars td.n, .bars th.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.bars .barcell { width:34%; }
+.bar { height:10px; background:#2563eb; border-radius:0 4px 4px 0; min-width:2px; }
+.bars tr.click { cursor:pointer; } .bars tr.click:hover td { background:#f5f8ff; }
+.weeks { display:flex; align-items:flex-end; gap:3px; height:120px; border-bottom:1px solid #c9d1da; padding-top:14px; }
+.weeks .wk { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; position:relative; }
+.weeks .wk .col2 { width:70%; max-width:26px; background:#2563eb; border-radius:4px 4px 0 0; }
+.weeks .wk .num { font-size:10px; color:var(--muted); margin-bottom:2px; }
+.wklab { display:flex; gap:3px; font-size:10px; color:var(--muted); }
+.wklab span { flex:1; text-align:center; }
+.replist { width:100%; border-collapse:collapse; font-size:12.5px; }
+.replist th, .replist td { border-bottom:1px solid #eef1f4; padding:4px 6px; text-align:left; vertical-align:top; }
+.replist th { background:#f7f9fb; }
+.repfoot { margin-top:18px; font-size:11px; color:var(--muted); border-top:1px solid var(--line); padding-top:6px; }
+@media print {
+  @page { size:A4; margin:14mm; }
+  html, body { background:#fff; font-size:12px; }
+  main { padding:0; max-width:none; }
+  main > section:not(#tab-stats) { display:none !important; }
+  #report .rep { border:none; padding:0; }
+  .tile2, .bars tr, .replist tr { break-inside:avoid; }
+  .bar, .weeks .wk .col2 { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  h2 { break-after:avoid; }
+}
+
 </style>
 </head>
 <body>
@@ -182,16 +231,34 @@ dialog::backdrop { background:rgba(15,23,42,.4); }
   </section>
 
   <section id="tab-stats" hidden>
-    <div class="panel no-print">
-      <div class="row">
-        <label>Kurs oder Klasse <select id="statCourse"></select></label>
-        <label>Zeitraum <select id="statRange"><option value="all">alles</option><option value="30">letzte 30 Tage</option><option value="90">letzte 90 Tage</option></select></label>
-        <button data-act="statCsv">Als CSV (Excel)</button>
-        <button data-act="members" id="statMembers">Kursliste anpassen</button>
+    <div class="panel no-print" id="repForm">
+      <h2>Bericht erstellen</h2>
+      <div class="rf">
+        <div class="rfrow"><span class="rfl">Für</span>
+          <div class="seg" id="repKind"><button data-rk="student">Schüler:in</button><button data-rk="class">Klasse</button><button data-rk="grade">Jahrgang</button><button data-rk="course">Kurs</button></div>
+          <input type="search" id="repSearch" list="repList" placeholder="Name suchen …" style="min-width:220px"><datalist id="repList"></datalist>
+          <select id="repSel" style="min-width:200px"></select>
+        </div>
+        <div class="rfrow"><span class="rfl">Zeitraum</span>
+          <input type="date" id="repFrom"> bis <input type="date" id="repTo">
+          <span class="quick" id="repPresets">
+            <button data-rp="week">diese Woche</button><button data-rp="month">dieser Monat</button><button data-rp="30">letzte 30 Tage</button><button data-rp="hj1">1. Halbjahr</button><button data-rp="hj2">2. Halbjahr</button><button data-rp="year">Schuljahr</button>
+          </span>
+        </div>
+        <div class="rfrow"><span class="rfl">Inhalt</span>
+          <div class="chips" id="repCats"></div>
+        </div>
+        <div class="rfrow"><span class="rfl"></span>
+          <button data-act="repAll">alles auswählen</button><button data-act="repAbs">nur Fehlzeiten</button><button data-act="repNone">nichts</button>
+          <label class="row" style="gap:4px"><input type="checkbox" id="repList2" checked> einzelne Einträge auflisten</label>
+          <span class="spacer"></span>
+          <button data-act="repCsv">CSV (Excel)</button>
+          <button class="primary" data-act="repPdf">⤓ Als PDF speichern</button>
+        </div>
       </div>
-      <p class="hint">Fehlstunden zählen Unterrichtsstunden (eine Doppelstunde = 2). Ein Klick auf eine Zeile zeigt die einzelnen Einträge.</p>
+      <p class="hint">Fehlstunden zählen Unterrichtsstunden (eine Doppelstunde = 2). Grundlage ist das gemeinsame Klassenbuch aller Lehrkräfte. „Als PDF speichern“ öffnet den Druckdialog; dort als Drucker „Als PDF speichern“ wählen.</p>
     </div>
-    <div id="statWrap"></div>
+    <div id="report"></div>
   </section>
 
   <section id="tab-conf" hidden>
@@ -984,71 +1051,153 @@ function resolveConflict(id, choice) {
   dlg.showModal();
 }
 
-// ---------- Auswertung ----------
+// ---------- Auswertung und Berichte ----------
 function myCourses() {
   if (!plan || !me) return [];
   return [...new Map(itemsFor("teacher", me).filter(i => i.kind === "lesson").map(i => [i.c.id, i.c])).values()]
     .sort((a, b) => (classNames(a) + a.subject).localeCompare(classNames(b) + b.subject, "de", { numeric: true }));
 }
-let statSel = "";
-function statRows(sel) {
-  const range = $("#statRange").value, since = range === "all" ? "" : iso(addDays(new Date(), -range));
-  const isClass = sel.startsWith("class:"), id = sel.slice(sel.indexOf(":") + 1);
-  const inScope = d => isClass ? course(d.courseId)?.classIds.includes(id) : d.courseId === id;
-  const docs = allDocs().map(([, d]) => d).filter(d => inScope(d) && (!since || d.date >= since)).sort((a, b) => (a.date + a.from).localeCompare(b.date + b.from));
-  const people = isClass ? plan.students.filter(s => s.classId === id).sort(byName) : membersOf(course(id));
-  const rows = people.map(s => {
-    const r = { s, absent: 0, absentExc: 0, late: 0, lateMin: 0, left: 0, tags: {}, entries: [] };
-    for (const d of docs) {
-      const a = d.att?.[s.id], m = d.marks?.[s.id] || [], n = d.notes?.[s.id];
-      const u = absentUnits(d, a);
-      r.absent += u; if (a?.exc) r.absentExc += u;
-      if (a?.st === "late") { r.late++; r.lateMin += a.min || 0; }
-      if (a?.st === "left") r.left++;
-      m.forEach(t => r.tags[t] = (r.tags[t] || 0) + 1);
-      if (a || m.length || n) r.entries.push({ d, a, m, n });
+const gradeOf = k => (String(k?.name || "").match(/^\d+/) || [""])[0];
+// Schuljahr beginnt am 1. August
+function schoolYear(d = new Date()) { const y = d.getMonth() >= 7 ? d.getFullYear() : d.getFullYear() - 1; return y; }
+function presetRange(p) {
+  const t = new Date(), y = schoolYear(t);
+  if (p === "week") return [mondayOf(t), addDays(mondayOf(t), 6)];
+  if (p === "month") return [new Date(t.getFullYear(), t.getMonth(), 1), new Date(t.getFullYear(), t.getMonth() + 1, 0)];
+  if (p === "30") return [addDays(t, -29), t];
+  if (p === "hj1") return [new Date(y, 7, 1), new Date(y + 1, 0, 31)];
+  if (p === "hj2") return [new Date(y + 1, 1, 1), new Date(y + 1, 6, 31)];
+  return [new Date(y, 7, 1), new Date(y + 1, 6, 31)];
+}
+const rep = { kind: "class", id: "", from: "", to: "", cats: null, list: true };
+function repCats() {
+  return [
+    { id: "unexc", label: "Fehlstunden unentschuldigt", short: "unentsch." },
+    { id: "exc", label: "Fehlstunden entschuldigt", short: "entsch." },
+    { id: "late", label: "Verspätungen", short: "verspätet" },
+    { id: "left", label: "Früher gegangen", short: "früher weg" },
+    ...doku.tags.map(t => ({ id: "tag:" + t.id, label: t.icon + " " + t.label, short: t.icon })),
+    { id: "note", label: "✎ Notizen zu Schüler:innen", short: "✎" },
+    { id: "topics", label: "Themen / Kursheft", short: "" }
+  ];
+}
+function repOptions() {
+  if (!plan) return [];
+  if (rep.kind === "student") return [...plan.students].sort(byName).map(s => ({ id: s.id, name: `${s.name} (${klass(s.classId)?.name || "?"})` }));
+  if (rep.kind === "class") return [...plan.classes].sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true })).map(k => ({ id: k.id, name: "Klasse " + k.name }));
+  if (rep.kind === "grade") return [...new Set(plan.classes.map(gradeOf).filter(Boolean))].sort((a, b) => a - b).map(g => ({ id: g, name: "Jahrgang " + g }));
+  const mine = new Set(myCourses().map(c => c.id));
+  return [...plan.courses].sort((a, b) => (mine.has(b.id) - mine.has(a.id)) || courseName(a).localeCompare(courseName(b), "de", { numeric: true })).map(c => ({ id: c.id, name: courseName(c) + (mine.has(c.id) ? " ★" : "") }));
+}
+// Wer gehört zum Bericht, und welche Einträge zählen?
+function repScope() {
+  if (rep.kind === "student") { const s = student(rep.id); return { people: s ? [s] : [], docOk: () => true, title: s ? s.name : "", sub: s ? "Klasse " + (klass(s.classId)?.name || "?") : "" }; }
+  if (rep.kind === "class") { const k = klass(rep.id); return { people: plan.students.filter(s => s.classId === rep.id).sort(byName), docOk: () => true, title: "Klasse " + (k?.name || ""), sub: "alle Fächer" }; }
+  if (rep.kind === "grade") { const ks = new Set(plan.classes.filter(k => gradeOf(k) === rep.id).map(k => k.id)); return { people: plan.students.filter(s => ks.has(s.classId)).sort(byName), docOk: () => true, title: "Jahrgang " + rep.id, sub: `${ks.size} Klassen, alle Fächer` }; }
+  const c = course(rep.id);
+  return { people: c ? membersOf(c) : [], docOk: d => d.courseId === rep.id, title: c ? courseName(c) : "", sub: c ? "Lehrkraft " + (teacher(c.teacherId)?.name || "") : "" };
+}
+// Alle Einzelereignisse im Zeitraum: je Kind, Stunde und Art ein Eintrag
+function repEvents() {
+  const sc = repScope(), ids = new Set(sc.people.map(s => s.id));
+  const docs = allDocs().map(([, d]) => d).filter(d => d.date >= rep.from && d.date <= rep.to && sc.docOk(d)).sort((a, b) => (a.date + a.from).localeCompare(b.date + b.from));
+  const ev = [];
+  for (const d of docs) {
+    const sids = new Set([...Object.keys(d.att || {}), ...Object.keys(d.marks || {}), ...Object.keys(d.notes || {})]);
+    for (const sid of sids) {
+      if (!ids.has(sid)) continue;
+      const a = d.att?.[sid], base = { sid, d };
+      if (a?.st === "absent") ev.push({ ...base, cat: a.exc ? "exc" : "unexc", n: absentUnits(d, a), text: attText(a, d, true) });
+      if (a?.st === "late") ev.push({ ...base, cat: "late", n: 1, min: a.min || 0, text: attText(a, d, true) });
+      if (a?.st === "left") ev.push({ ...base, cat: "left", n: 1, min: a.min || 0, text: attText(a, d, true) });
+      for (const t of d.marks?.[sid] || []) { const g = doku.tags.find(x => x.id === t); ev.push({ ...base, cat: "tag:" + t, n: 1, text: g ? g.icon + " " + g.label : t }); }
+      if (d.notes?.[sid]) ev.push({ ...base, cat: "note", n: 1, text: "„" + d.notes[sid] + "“" });
     }
-    return r;
-  });
-  return { docs, rows, isClass };
+  }
+  return { sc, docs, ev };
 }
 function renderStats() {
-  const list = myCourses();
-  if (!plan) { $("#statWrap").innerHTML = `<div class="panel">Noch keine Plandatei geladen.</div>`; return; }
-  const classes = [...plan.classes].sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
-  const valid = [...list.map(c => "course:" + c.id), ...classes.map(k => "class:" + k.id)];
-  if (!valid.includes(statSel)) statSel = valid[0] || "";
-  $("#statCourse").innerHTML = `<optgroup label="Meine Kurse">${list.map(c => `<option value="course:${c.id}">${esc(courseName(c))}</option>`).join("")}</optgroup>
-    <optgroup label="Klassen, alle Fächer (gemeinsames Klassenbuch)">${classes.map(k => `<option value="class:${k.id}">Klasse ${esc(k.name)}</option>`).join("")}</optgroup>`;
-  $("#statCourse").value = statSel;
-  if (!statSel) { $("#statWrap").innerHTML = ""; return; }
-  const { docs, rows, isClass } = statRows(statSel);
-  $("#statMembers").hidden = isClass;
-  const title = isClass ? "Klasse " + klass(statSel.slice(6))?.name : courseName(course(statSel.slice(7)));
-  const units = docs.reduce((n, d) => n + (d.units || 1), 0);
-  const subj = d => isClass ? `<td>${esc(subjectShort(course(d.courseId)?.subject || ""))}</td>` : "";
-  $("#statWrap").innerHTML = `
-  <div class="panel"><h2>Fehlzeiten und Auffälligkeiten · ${esc(title)}</h2>
-  <p class="hint">${docs.length} dokumentierte Einträge, ${units} Unterrichtsstunden${isClass ? ", aus allen Fächern" : ""}.</p>
-  <div style="overflow:auto"><table class="list"><tr><th>Name</th><th class="n">Fehlstd.</th><th class="n">davon entsch.</th><th class="n">Verspätet</th><th class="n">Früher weg</th>${doku.tags.map(t => `<th class="n" title="${esc(t.label)}">${t.icon}</th>`).join("")}</tr>
-  ${rows.map((r, i) => `<tr class="click" data-row="${i}"><td>${esc(r.s.name)}</td><td class="n">${r.absent || ""}</td><td class="n">${r.absentExc || ""}</td><td class="n">${r.late ? `${r.late}× (${r.lateMin}′)` : ""}</td><td class="n">${r.left || ""}</td>${doku.tags.map(t => `<td class="n">${r.tags[t.id] || ""}</td>`).join("")}</tr>
-     <tr hidden data-detail="${i}"><td colspan="${5 + doku.tags.length}">${r.entries.map(e => `<div>${deDate(e.d.date)} ${e.d.from}${isClass ? " " + esc(subjectShort(course(e.d.courseId)?.subject || "")) : ""}: ${e.a ? `<span class="pill ${e.a.st === "absent" ? "abs" : e.a.st}">${esc(attText(e.a, e.d, true))}</span>` : ""}${e.m.map(t => `<span class="pill">${doku.tags.find(x => x.id === t)?.icon || ""} ${esc(doku.tags.find(x => x.id === t)?.label || t)}</span>`).join("")}${e.n ? ` <i>${esc(e.n)}</i>` : ""} <span class="hint">(${esc(e.d.by || "")})</span></div>`).join("") || `<span class="hint">keine Einträge</span>`}</td></tr>`).join("")}
-  </table></div></div>
-  <div class="panel"><h2>${isClass ? "Klassenbuch (Themen aller Fächer)" : "Kursheft (Themen)"}</h2>
-  <table class="list"><tr><th>Datum</th><th>Zeit</th>${isClass ? "<th>Fach</th>" : ""}<th>Std.</th><th>Thema / Inhalt</th><th>Hausaufgaben</th><th class="n">fehlend</th><th>von</th></tr>
-  ${[...docs].reverse().map(d => `<tr><td>${deDate(d.date)}</td><td>${d.from}–${d.to}</td>${subj(d)}<td>${d.units || 1}</td><td>${esc(d.topic) || `<span class="hint">–</span>`}</td><td>${esc(d.homework)}</td><td class="n">${Object.values(d.att || {}).filter(a => a.st === "absent").length || ""}</td><td>${esc(d.by || "")}</td></tr>`).join("") || `<tr><td colspan="8" class="hint">Noch nichts dokumentiert.</td></tr>`}
-  </table></div>`;
+  if (!plan) { $("#report").innerHTML = `<div class="panel">Noch keine Plandatei geladen.</div>`; return; }
+  if (!rep.from) { const [a, b] = presetRange("hj" + (new Date().getMonth() >= 7 || new Date().getMonth() === 0 ? 1 : 2)); rep.from = iso(a); rep.to = iso(b); }
+  if (!rep.cats) rep.cats = new Set(repCats().map(c => c.id).filter(id => id !== "topics" && id !== "note"));
+  const opts = repOptions();
+  if (!opts.some(o => o.id === rep.id)) rep.id = (rep.kind === "course" ? opts[0]?.id : rep.kind === "class" && me ? myCourses()[0]?.classIds[0] : null) || opts[0]?.id || "";
+  document.querySelectorAll("#repKind button").forEach(b => b.classList.toggle("on", b.dataset.rk === rep.kind));
+  $("#repSel").innerHTML = opts.map(o => `<option value="${esc(o.id)}" ${o.id === rep.id ? "selected" : ""}>${esc(o.name)}</option>`).join("");
+  $("#repList").innerHTML = opts.map(o => `<option value="${esc(o.name)}">`).join("");
+  $("#repFrom").value = rep.from; $("#repTo").value = rep.to; $("#repList2").checked = rep.list;
+  $("#repCats").innerHTML = repCats().filter(c => c.id !== "topics" || rep.kind === "course").map(c => `<label class="chip ${rep.cats.has(c.id) ? "on" : ""}"><input type="checkbox" data-cat="${esc(c.id)}" ${rep.cats.has(c.id) ? "checked" : ""}>${esc(c.label)}</label>`).join("");
+  $("#report").innerHTML = reportHtml();
 }
-function statCsv() {
-  if (!statSel) return;
-  const { docs, rows, isClass } = statRows(statSel);
+function reportHtml() {
+  const { sc, docs, ev } = repEvents();
+  const cats = repCats().filter(c => rep.cats.has(c.id) && c.id !== "topics");
+  const evs = ev.filter(e => rep.cats.has(e.cat));
+  const sum = (cat, list = evs) => list.filter(e => e.cat === cat).reduce((n, e) => n + e.n, 0);
+  const single = rep.kind === "student";
+  const per = d => `${deDate(rep.from)} – ${deDate(rep.to)}`;
+  const units = docs.reduce((n, d) => n + (d.units || 1), 0);
+  let h = `<div class="rep"><div class="rephead"><div><h1>${single ? "Übersicht: " : ""}${esc(sc.title)}</h1><div class="hint">${esc(sc.sub)}</div></div>
+    <div class="sub">Zeitraum ${per()}<br>${docs.length} dokumentierte Einträge (${units} Unterrichtsstunden)<br>erstellt ${deTime(Date.now())}${me ? " von " + esc(teacher(me)?.name || "") : ""}</div></div>`;
+  if (!cats.length && !rep.cats.has("topics")) return h + `<p class="hint">Bitte oben auswählen, was der Bericht enthalten soll.</p></div>`;
+  // Kennzahlen
+  const tile = (v, l, s = "") => `<div class="tile2 ${v ? "" : "zero"}"><div class="v">${v}</div><div class="l">${esc(l)}</div>${s ? `<div class="s">${esc(s)}</div>` : ""}</div>`;
+  let tiles = "";
+  for (const c of cats) {
+    const v = sum(c.id), who = new Set(evs.filter(e => e.cat === c.id).map(e => e.sid)).size;
+    const extra = c.id === "late" || c.id === "left" ? `${evs.filter(e => e.cat === c.id).reduce((n, e) => n + (e.min || 0), 0)} Minuten` : !single && v ? `${who} Schüler:innen` : "";
+    tiles += tile(v, c.id === "unexc" || c.id === "exc" ? c.label.replace("Fehlstunden ", "Fehlstd. ") : c.label, extra);
+  }
+  if (cats.length) h += `<div class="tiles">${tiles}</div>`;
+  if (single && cats.length) {
+    // Verlauf je Woche (Fehlstunden bzw. alle gewählten Ereignisse)
+    const absCats = cats.filter(c => c.id === "unexc" || c.id === "exc").map(c => c.id);
+    const measure = absCats.length ? absCats : cats.map(c => c.id);
+    const mLabel = absCats.length ? "Fehlstunden je Woche" : "Einträge je Woche";
+    const start = mondayOf(new Date(rep.from + "T12:00")), end = new Date(rep.to + "T12:00");
+    const weeks = []; for (let w = start; w <= end && weeks.length < 60; w = addDays(w, 7)) weeks.push(w);
+    const vals = weeks.map(w => { const a = iso(w), b = iso(addDays(w, 6)); return evs.filter(e => measure.includes(e.cat) && e.d.date >= a && e.d.date <= b).reduce((n, e) => n + e.n, 0); });
+    const max = Math.max(1, ...vals);
+    if (weeks.length > 1) h += `<h2>${mLabel}</h2><div class="weeks">${vals.map((v, i) => `<div class="wk" title="KW ${kw(weeks[i])}: ${v}"><span class="num">${v || ""}</span><div class="col2" style="height:${v / max * 100}%"></div></div>`).join("")}</div><div class="wklab">${weeks.map((w, i) => `<span>${i % Math.ceil(weeks.length / 12) ? "" : kw(w)}</span>`).join("")}</div><div class="hint" style="text-align:center">Kalenderwoche</div>`;
+    // Nach Fach
+    const subj = new Map();
+    for (const e of evs) { const c = course(e.d.courseId), k = c?.subject || "?"; if (!subj.has(k)) subj.set(k, {}); subj.get(k)[e.cat] = (subj.get(k)[e.cat] || 0) + e.n; }
+    if (subj.size) h += `<h2>Nach Fach</h2><table class="bars"><tr><th>Fach</th>${cats.map(c => `<th class="n" title="${esc(c.label)}">${esc(c.short)}</th>`).join("")}</tr>${[...subj.entries()].sort((a, b) => a[0].localeCompare(b[0], "de")).map(([k, v]) => `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;${fachStil(fachFarbe(k, subjectShort(k), (plan.subjects || []).find(s => s.name === k)?.color)).replace(/border-left:[^;]+/, "")}"></span>${esc(k)}</td>${cats.map(c => `<td class="n">${v[c.id] || ""}</td>`).join("")}</tr>`).join("")}</table>`;
+  } else if (cats.length) {
+    // Je Schüler:in, sortiert nach dem ersten gewählten Merkmal, mit Balken
+    const lead = cats[0];
+    const rows = sc.people.map(s => ({ s, v: Object.fromEntries(cats.map(c => [c.id, sum(c.id, evs.filter(e => e.sid === s.id))])), min: evs.filter(e => e.sid === s.id && (e.cat === "late")).reduce((n, e) => n + (e.min || 0), 0) }));
+    rows.sort((a, b) => b.v[lead.id] - a.v[lead.id] || byName(a.s, b.s));
+    const max = Math.max(1, ...rows.map(r => r.v[lead.id]));
+    h += `<h2>Je Schüler:in <span class="hint">(sortiert nach ${esc(lead.label)}; Name anklicken für die Einzelübersicht)</span></h2><table class="bars"><tr><th>Name</th>${rep.kind !== "class" ? "<th>Klasse</th>" : ""}<th class="barcell">${esc(lead.label)}</th>${cats.map(c => `<th class="n" title="${esc(c.label)}">${esc(c.short)}</th>`).join("")}</tr>
+      ${rows.map(r => `<tr class="click" data-repstudent="${r.s.id}"><td>${esc(r.s.name)}</td>${rep.kind !== "class" ? `<td>${esc(klass(r.s.classId)?.name || "")}</td>` : ""}<td class="barcell">${r.v[lead.id] ? `<div class="bar" style="width:${r.v[lead.id] / max * 100}%" title="${r.v[lead.id]}"></div>` : ""}</td>${cats.map(c => `<td class="n">${r.v[c.id] || ""}${c.id === "late" && r.min ? ` <span class="hint">(${r.min}′)</span>` : ""}</td>`).join("")}</tr>`).join("")}</table>`;
+  }
+  // Einzelne Einträge
+  if (rep.list && evs.length) {
+    h += `<h2>Einzelne Einträge (${evs.length})</h2><table class="replist"><tr><th>Datum</th><th>Zeit</th>${single ? "" : "<th>Name</th>"}<th>Fach</th><th>Eintrag</th><th>Lehrkraft</th></tr>
+      ${evs.map(e => `<tr><td>${DAYS[(new Date(e.d.date + "T12:00").getDay() + 6) % 7] || ""} ${deDate(e.d.date)}</td><td>${e.d.from}</td>${single ? "" : `<td>${esc(student(e.sid)?.name || "")}</td>`}<td>${esc(subjectShort(course(e.d.courseId)?.subject || ""))}</td><td>${esc(e.text)}</td><td>${esc(e.d.by || "")}</td></tr>`).join("")}</table>`;
+  } else if (cats.length && !evs.length) h += `<p class="okbox">Keine Einträge im gewählten Zeitraum.</p>`;
+  if (rep.cats.has("topics") && rep.kind === "course") {
+    h += `<h2>Kursheft</h2><table class="replist"><tr><th>Datum</th><th>Zeit</th><th>Std.</th><th>Thema / Inhalt</th><th>Hausaufgaben</th><th>fehlend</th></tr>${docs.map(d => `<tr><td>${deDate(d.date)}</td><td>${d.from}–${d.to}</td><td>${d.units || 1}</td><td>${esc(d.topic) || "–"}</td><td>${esc(d.homework)}</td><td>${Object.values(d.att || {}).filter(a => a.st === "absent").length || ""}</td></tr>`).join("") || `<tr><td colspan="6">Noch nichts dokumentiert.</td></tr>`}</table>`;
+  }
+  h += `<div class="repfoot">Grundlage: gemeinsames Klassenbuch (Einträge aller Lehrkräfte). Fehlstunden = Unterrichtsstunden. Enthält personenbezogene Daten, vertraulich behandeln.</div></div>`;
+  return h;
+}
+function repCsv() {
+  const { sc, ev } = repEvents(), evs = ev.filter(e => rep.cats.has(e.cat));
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines = [["Name", "Fehlstunden", "davon entschuldigt", "Verspätungen", "Verspätung Minuten", "Früher gegangen", ...doku.tags.map(t => t.label)].map(q).join(";")];
-  rows.forEach(r => lines.push([r.s.name, r.absent, r.absentExc, r.late, r.lateMin, r.left, ...doku.tags.map(t => r.tags[t.id] || 0)].map(q).join(";")));
-  lines.push("", ["Datum", "von", "bis", "Fach", "Stunden", "Thema", "Hausaufgaben", "fehlend", "eingetragen von"].map(q).join(";"));
-  docs.forEach(d => lines.push([deDate(d.date), d.from, d.to, course(d.courseId)?.subject, d.units || 1, d.topic, d.homework, Object.entries(d.att || {}).filter(([, a]) => a.st === "absent").map(([id]) => student(id)?.name).join(", "), d.by].map(q).join(";")));
-  const name = isClass ? "klasse-" + klass(statSel.slice(6))?.name : courseName(course(statSel.slice(7)));
-  download(`auswertung-${name}-${iso(new Date())}.csv`.replace(/[\/\\ ]/g, "_"), "﻿" + lines.join("\r\n"), "text/csv");
+  const cats = repCats().filter(c => rep.cats.has(c.id) && c.id !== "topics");
+  const lines = [[sc.title, `${deDate(rep.from)} – ${deDate(rep.to)}`].map(q).join(";"), "", ["Name", "Klasse", ...cats.map(c => c.label)].map(q).join(";")];
+  for (const s of sc.people) lines.push([s.name, klass(s.classId)?.name, ...cats.map(c => evs.filter(e => e.sid === s.id && e.cat === c.id).reduce((n, e) => n + e.n, 0))].map(q).join(";"));
+  lines.push("", ["Datum", "Zeit", "Name", "Fach", "Eintrag", "Lehrkraft"].map(q).join(";"));
+  evs.forEach(e => lines.push([deDate(e.d.date), e.d.from, student(e.sid)?.name, course(e.d.courseId)?.subject, e.text, e.d.by].map(q).join(";")));
+  download(`bericht-${sc.title}-${rep.from}-${rep.to}.csv`.replace(/[\/\\ :]/g, "_"), "﻿" + lines.join("\r\n"), "text/csv");
+}
+function repPdf() {
+  const sc = repScope(), old = document.title;
+  document.title = `Bericht ${sc.title} ${deDate(rep.from)}-${deDate(rep.to)}`;
+  window.print();
+  setTimeout(() => document.title = old, 1000);
 }
 
 // ---------- Gemeinsamer Ordner (IServ) ----------
@@ -1212,7 +1361,9 @@ document.addEventListener("click", e => {
   if (t.dataset.tab) { tab = t.dataset.tab; render(); return; }
   if (t.dataset.ro) { showReadonly(t.dataset.ro); return; }
   if (t.classList.contains("card")) { openDoc(t.dataset.date, lastBlocks[+t.dataset.block]); return; }
-  if (t.dataset.row !== undefined) { const d = document.querySelector(`[data-detail="${t.dataset.row}"]`); d.hidden = !d.hidden; return; }
+  if (t.dataset.repstudent) { rep.kind = "student"; rep.id = t.dataset.repstudent; renderStats(); window.scrollTo(0, 0); return; }
+  if (t.dataset.rk) { rep.kind = t.dataset.rk; rep.id = ""; if (rep.kind !== "course") rep.cats.delete("topics"); renderStats(); return; }
+  if (t.dataset.rp) { const [a, b] = presetRange(t.dataset.rp); rep.from = iso(a); rep.to = iso(b); renderStats(); return; }
   if (t.dataset.day !== undefined && t.closest(".daytabs")) { dayIdx = +t.dataset.day; render(); return; }
   if (t.dataset.kind) { other.kind = t.dataset.kind; other.id = ""; other.course = null; render(); return; }
   if (t.dataset.pick) { other.id = t.dataset.pick; render(); return; }
@@ -1234,8 +1385,12 @@ document.addEventListener("click", e => {
     case "gotoConf": if (!draftChanged() || confirm("Die Stunde ist noch nicht gespeichert. Trotzdem zu den Konflikten wechseln? Die Eingaben bleiben als Entwurf erhalten.")) { const keep = cur.draft; $("#doc").hidden = true; document.body.style.overflow = ""; cur = null; tab = "conf"; render(); void keep; } break;
     case "allPresent": { const d = curDoc(); d.checked = !d.checked; changed(); renderDoc(); break; }
     case "copyPrev": { const p = lastTopic(cur.block.c, curKeys().key); if (p) { curDoc().topic = p.topic; changed(); renderDoc(); } break; }
-    case "members": editMembers(cur ? cur.block.c : course(statSel.slice(7))); break;
-    case "statCsv": statCsv(); break;
+    case "members": editMembers(cur.block.c); break;
+    case "repCsv": repCsv(); break;
+    case "repPdf": repPdf(); break;
+    case "repAll": rep.cats = new Set(repCats().map(c => c.id)); renderStats(); break;
+    case "repAbs": rep.cats = new Set(["unexc", "exc", "late", "left"]); renderStats(); break;
+    case "repNone": rep.cats = new Set(); renderStats(); break;
     case "export": {
       const who = myShort() || "lehrkraft";
       doku.lastExport = Date.now(); saveNow();
@@ -1269,8 +1424,11 @@ document.addEventListener("change", e => {
   }
   if (t.id === "otherSel") { other.id = t.value; render(); }
   if (t.id === "otherSearch") { const o = otherOptions().find(o => o.name === t.value); if (o) { other.id = o.id; t.value = ""; render(); } }
-  if (t.id === "statCourse") { statSel = t.value; renderStats(); }
-  if (t.id === "statRange") renderStats();
+  if (t.id === "repSel") { rep.id = t.value; renderStats(); }
+  if (t.id === "repSearch") { const o = repOptions().find(o => o.name === t.value); if (o) { rep.id = o.id; t.value = ""; renderStats(); } }
+  if (t.id === "repFrom" || t.id === "repTo") { rep[t.id === "repFrom" ? "from" : "to"] = t.value; if (rep.from > rep.to) [rep.from, rep.to] = [rep.to, rep.from]; renderStats(); }
+  if (t.id === "repList2") { rep.list = t.checked; renderStats(); }
+  if (t.dataset.cat) { t.checked ? rep.cats.add(t.dataset.cat) : rep.cats.delete(t.dataset.cat); renderStats(); }
   if (t.id === "syncMin") { doku.syncMin = +t.value; saveNow(); startInterval(); }
   if (t.id === "filePlan" && t.files[0]) { readPlanFile(t.files[0]); t.value = ""; }
   if (t.id === "fileDoku" && t.files[0]) { readDokuFile(t.files[0]); t.value = ""; }

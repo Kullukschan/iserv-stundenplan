@@ -119,13 +119,32 @@ const FAKE_FS = () => {
   const topic = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem("unterricht-doku-v1")).docs)[0].topic);
   check(topic === "Gedichtanalyse: Erlkönig", "Verwerfen hat nicht verworfen: " + topic);
 
-  // Auswertung: ein Kind 3 Fehlstunden (ganzer Block), eins nur 1
+  // Bericht: Kurs, Zeitraum Schuljahr, Fehlstunden je Schüler:in (ein Kind 3 Stunden, eins nur 1)
   await p.click("[data-tab=stats]");
   const courseId = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem("unterricht-doku-v1")).docs)[0].courseId);
-  await p.selectOption("#statCourse", "course:" + courseId);
-  const abs = (await p.locator("tr.click td:nth-child(2)").allTextContents()).filter(Boolean).sort();
-  check(abs.join(",") === "1,3", "Fehlstunden falsch: " + abs.join(","));
-  check((await p.textContent("#statWrap")).includes("Gedichtanalyse"), "Kursheft zeigt Thema nicht");
+  await p.click("[data-rk=course]");
+  await p.selectOption("#repSel", courseId);
+  await p.click("[data-rp=year]");
+  const leadCol = await p.locator("#report .bars tr.click td:nth-child(4)").allTextContents();
+  const abs = leadCol.map(t => t.trim()).filter(Boolean).sort();
+  check(abs.join(",") === "1,3", "Fehlstunden im Bericht falsch: " + abs.join(","));
+  // nur Auffälligkeit „Stört“: zwei Einträge
+  await p.click("[data-act=repNone]");
+  await p.click("label.chip:has([data-cat='tag:stoert'])");
+  check((await p.textContent("#report")).includes("Einzelne Einträge (2)"), "Filter auf „Stört“ wirkt nicht");
+  // Themen
+  await p.click("label.chip:has([data-cat=topics])");
+  check((await p.textContent("#report")).includes("Gedichtanalyse"), "Kursheft zeigt Thema nicht");
+  // Komplettansicht eines Kindes über Klick auf den Namen
+  await p.click("[data-act=repAll]");
+  await p.locator("#report tr.click").first().click();
+  check(await p.locator("#repKind [data-rk=student].on").count() === 1, "Einzelübersicht nicht geöffnet");
+  check((await p.textContent("#report")).includes("Nach Fach"), "Einzelübersicht ohne Fachtabelle");
+  await p.emulateMedia({ media: "print" });
+  await p.pdf({ path: path.resolve(__dirname, "../tmp-bericht.pdf"), format: "A4" });
+  await p.emulateMedia({ media: "screen" });
+  await p.click("[data-rk=class]");
+  await p.screenshot({ path: path.resolve(__dirname, "../tmp-bericht.png"), fullPage: true });
 
   // Gemeinsamer Ordner: SCH verbindet, Datei SCH.json entsteht
   await p.evaluate(() => window.__klassenbuch.useDir(window.__fakeDir));
@@ -179,9 +198,9 @@ const FAKE_FS = () => {
     }
   }, [courseId]);
   check(conflict, "kein gleichzeitiger Kurs im Beispielplan gefunden");
-  await q.click("[data-tab=stats]");
-  await q.selectOption("#statCourse", "course:" + conflict.mine);
-  await q.click("#statMembers");
+  await q.click("[data-tab=conf]");
+  await q.evaluate(id => document.dispatchEvent(new CustomEvent("x")), 0);
+  await q.evaluate(id => { const b = document.createElement("button"); b.dataset.memberscourse = id; document.body.append(b); b.click(); b.remove(); }, conflict.mine);
   const name = await q.evaluate(c => { const pl = JSON.parse(localStorage.getItem("unterricht-plan-v1")); const s = pl.students.find(x => x.id === c.sid); return `${s.name} (${pl.classes.find(k => k.id === s.classId).name})`; }, conflict);
   await q.fill("#memAdd", name); await q.click("#dlg [data-m=add]"); await q.click("#dlg [data-m=ok]");
   await q.click("[data-tab=conf]");
