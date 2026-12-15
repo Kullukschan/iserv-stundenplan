@@ -50,6 +50,13 @@ h2 { font-size:17px; margin:0 0 10px; }
 .card.click:hover { outline:2px solid var(--accent); }
 .card.ev { background:repeating-linear-gradient(135deg,#eceff3 0 6px,#e3e7ec 6px 12px); font-style:italic; }
 .card .state { position:absolute; top:3px; right:5px; font-size:13px; }
+.card.cancelled { opacity:.55; background-image:repeating-linear-gradient(135deg, transparent 0 8px, rgba(255,255,255,.45) 8px 14px) !important; }
+.card.cancelled b { text-decoration:line-through; }
+.tool.small { min-height:34px; padding:5px 10px; font-size:13px; }
+.tool.exam.on { background:#7c3aed; border-color:#7c3aed; color:#fff; }
+.cancelbox { background:#f8fafc; border:2px dashed #94a3b8; border-radius:12px; padding:14px; }
+.cancelbox h2 { margin:0 0 4px; }
+.chips.cr { margin:8px 0; }
 .card.dbl { box-shadow:inset 0 -3px 0 rgba(0,0,0,.18); }
 .card.dark .meta { color:#d5dae1; }
 .empty { padding:30px; text-align:center; color:var(--muted); }
@@ -191,6 +198,18 @@ input[type=date] { border:1px solid var(--line); border-radius:10px; padding:7px
 .replist { width:100%; border-collapse:collapse; font-size:12.5px; }
 .replist th, .replist td { border-bottom:1px solid #eef1f4; padding:4px 6px; text-align:left; vertical-align:top; }
 .replist th { background:#f7f9fb; }
+#repForm.reihe .notreihe { display:none !important; }
+.reihetab { font-size:11.5px; table-layout:fixed; }
+.reihetab td { word-wrap:break-word; }
+.reihetab tr.examrow td { background:#f5f3ff; }
+.reihetab tr.cancelrow td, .replist tr.cancelrow td { color:#64748b; background:repeating-linear-gradient(135deg, #f8fafc 0 6px, #f1f5f9 6px 12px); }
+.exb { display:inline-block; background:#7c3aed; color:#fff; border-radius:6px; padding:0 5px; font-weight:600; font-size:10.5px; }
+.sf { display:inline-block; border:1px solid #cbd5e1; border-radius:5px; padding:0 3px; font-size:10px; font-weight:600; color:#334155; }
+.ab { display:inline-block; border-radius:5px; padding:0 4px; font-size:10.5px; margin:1px 0; white-space:nowrap; }
+.ab.u { background:#fee2e2; color:#991b1b; } .ab.e { background:#e2e8f0; color:#334155; }
+.reihefoot { display:grid; grid-template-columns:1fr 1fr; gap:24px; }
+.reihefoot .bars { font-size:11.5px; }
+.legend { font-size:10.5px; margin-top:10px; }
 .repfoot { margin-top:18px; font-size:11px; color:var(--muted); border-top:1px solid var(--line); padding-top:6px; }
 @media print {
   @page { size:A4; margin:14mm; }
@@ -199,7 +218,11 @@ input[type=date] { border:1px solid var(--line); border-radius:10px; padding:7px
   main > section:not(#tab-stats) { display:none !important; }
   #report .rep { border:none; padding:0; }
   .tile2, .bars tr, .replist tr { break-inside:avoid; }
-  .bar, .weeks .wk .col2 { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .bar, .weeks .wk .col2, .exb, .ab, .sf, .examrow td, .cancelrow td { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .reihe .tiles { grid-template-columns:repeat(5, 1fr); gap:6px; margin-bottom:10px; } .reihe .tile2 { padding:5px 8px; } .reihe .tile2 .v { font-size:18px; }
+  .reihe .rephead { margin-bottom:8px; } .reihe .rephead h1 { font-size:17px; }
+  .reihetab { font-size:9.5px; } .reihetab td, .reihetab th { padding:2px 4px; } .reihefoot .bars { font-size:9.5px; } .reihefoot .bars td { padding:1px 4px; }
+  .reihe h2 { font-size:12px; margin:10px 0 4px; }
   h2 { break-after:avoid; }
 }
 
@@ -254,7 +277,7 @@ input[type=date] { border:1px solid var(--line); border-radius:10px; padding:7px
       <h2>Bericht erstellen</h2>
       <div class="rf">
         <div class="rfrow"><span class="rfl">Für</span>
-          <div class="seg" id="repKind"><button data-rk="student">Schüler:in</button><button data-rk="class">Klasse</button><button data-rk="grade">Jahrgang</button><button data-rk="course">Kurs</button></div>
+          <div class="seg" id="repKind"><button data-rk="student">Schüler:in</button><button data-rk="class">Klasse</button><button data-rk="grade">Jahrgang</button><button data-rk="course">Kurs</button><button data-rk="reihe">📘 Reihenübersicht</button></div>
           <input type="search" id="repSearch" list="repList" placeholder="Name suchen …" style="min-width:220px"><datalist id="repList"></datalist>
           <select id="repSel" style="min-width:200px"></select>
         </div>
@@ -264,12 +287,12 @@ input[type=date] { border:1px solid var(--line); border-radius:10px; padding:7px
             <button data-rp="week">diese Woche</button><button data-rp="month">dieser Monat</button><button data-rp="30">letzte 30 Tage</button><button data-rp="hj1">1. Halbjahr</button><button data-rp="hj2">2. Halbjahr</button><button data-rp="year">Schuljahr</button>
           </span>
         </div>
-        <div class="rfrow"><span class="rfl">Inhalt</span>
+        <div class="rfrow notreihe"><span class="rfl">Inhalt</span>
           <div class="chips" id="repCats"></div>
         </div>
         <div class="rfrow"><span class="rfl"></span>
-          <button data-act="repAll">alles auswählen</button><button data-act="repAbs">nur Fehlzeiten</button><button data-act="repNone">nichts</button>
-          <label class="row" style="gap:4px"><input type="checkbox" id="repList2" checked> einzelne Einträge auflisten</label>
+          <span class="notreihe row"><button data-act="repAll">alles auswählen</button><button data-act="repAbs">nur Fehlzeiten</button><button data-act="repNone">nichts</button>
+          <label class="row" style="gap:4px"><input type="checkbox" id="repList2" checked> einzelne Einträge auflisten</label></span>
           <span class="spacer"></span>
           <button data-act="repCsv">CSV (Excel)</button>
           <button class="primary" data-act="repPdf">⤓ Als PDF speichern</button>
@@ -563,7 +586,7 @@ const newer = (a, b) => !a ? b : !b ? a : (a.savedAt || 0) >= (b.savedAt || 0) ?
 function sharedGet(field, k) { let v = doku[field][k]; for (const sh of Object.values(shared)) v = newer(v, sh[field]?.[k]); return v; }
 const getDoc = k => {
   const d = sharedGet("docs", k); if (!d || d.deleted) return null;
-  const o = overIdx().get(k); if (!o) return d;
+  const o = overIdx().get(k); if (!o || d.cancel) return d;
   // Änderungen der Klassenleitung haben Vorrang
   const c = structuredClone(d); c.locked = {};
   for (const [sid, x] of o) { if (x.att) c.att[sid] = x.att; else delete c.att[sid]; c.locked[sid] = x.by; }
@@ -681,13 +704,22 @@ function docState(date, block, get = docGet) {
   const mode = block.items.length > 1 ? (get(k0)?.mode || "block") : "single";
   return { k0, mode };
 }
-function hasContent(d) { return !!d && !d.deleted && !!(d.topic || d.homework || d.note || d.checked || Object.keys(d.att || {}).length || Object.keys(d.marks || {}).length || Object.keys(d.notes || {}).length); }
-const sig = d => hasContent(d) ? JSON.stringify([d.topic, d.homework, d.note, d.checked, d.mode || "", sortObj(d.att), sortObj(d.marks), sortObj(d.notes)]) : "";
+// Entfall: Stunde findet nicht statt, Anwesenheit wird nicht erfasst und zählt in keiner Statistik
+const CANCEL_REASONS = ["Klassenunterricht", "Planänderung", "Lehrkraft abwesend", "Sonstiges"];
+// Sozialformen und Leistungsnachweise je Stunde (für die Reihenübersicht)
+const SOCIAL = [["EA", "Einzelarbeit"], ["PA", "Partnerarbeit"], ["GA", "Gruppenarbeit"], ["UG", "Unterrichtsgespräch"], ["LV", "Lehrervortrag"], ["SL", "Stationenlernen"], ["PR", "Präsentation"]];
+const EXAMS = ["Klassenarbeit", "Test", "Lernkontrolle"];
+const socialName = id => SOCIAL.find(x => x[0] === id)?.[1] || id;
+const cancelText = c => c ? c.reason + (c.text ? ": " + c.text : "") : "";
+function hasContent(d) { return !!d && !d.deleted && !!(d.cancel || d.exam || d.social?.length || d.topic || d.homework || d.note || d.checked || Object.keys(d.att || {}).length || Object.keys(d.marks || {}).length || Object.keys(d.notes || {}).length); }
+const sig = d => hasContent(d) ? JSON.stringify([d.cancel || null, d.exam || "", (d.social || []).join(","), d.topic, d.homework, d.note, d.checked, d.mode || "", sortObj(d.att), sortObj(d.marks), sortObj(d.notes)]) : "";
 const sortObj = o => Object.keys(o || {}).sort().map(k => [k, o[k]]);
 function blockStatus(date, block) {
   const { k0, mode } = docState(date, block, getDoc);
-  if (mode !== "split") return hasContent(getDoc(k0)) ? "done" : "";
-  const n = block.items.filter(it => hasContent(getDoc(keyOf(date, it)))).length;
+  if (mode !== "split") { const d = getDoc(k0); return d?.cancel ? "cancel" : hasContent(d) ? "done" : ""; }
+  const ds = block.items.map(it => getDoc(keyOf(date, it)));
+  if (ds.every(d => d?.cancel)) return "cancel";
+  const n = ds.filter(hasContent).length;
   return n === block.items.length ? "done" : n ? "part" : "";
 }
 // Fehlstunden eines Eintrags (bei Doppelstunden ggf. nur einzelne Stunden)
@@ -735,8 +767,8 @@ function renderWeek(items, { clickable, showTeacher, showClass }) {
     if (clickable) {
       blocks.filter(b => b.day === di).forEach(b => {
         const st = blockStatus(date, b), it = b.items[0];
-        cards += `<div class="card click ${b.items.length > 1 ? "dbl" : ""} ${farbeVon(it.c).dark ? "dark" : ""}" data-block="${blocks.indexOf(b)}" data-date="${date}" style="top:${(b.from - lo) * PX}px;height:${(b.to - b.from) * PX - 2}px;${fachStil(farbeVon(it.c))}">
-          <span class="state" title="${st === "done" ? "dokumentiert" : st === "part" ? "teilweise dokumentiert" : "noch nicht dokumentiert"}">${st === "done" ? "✅" : st === "part" ? "◐" : "✏️"}</span>
+        cards += `<div class="card click ${st === "cancel" ? "cancelled" : ""} ${b.items.length > 1 ? "dbl" : ""} ${farbeVon(it.c).dark ? "dark" : ""}" data-block="${blocks.indexOf(b)}" data-date="${date}" style="top:${(b.from - lo) * PX}px;height:${(b.to - b.from) * PX - 2}px;${fachStil(farbeVon(it.c))}">
+          <span class="state" title="${st === "cancel" ? "entfällt" : st === "done" ? "dokumentiert" : st === "part" ? "teilweise dokumentiert" : "noch nicht dokumentiert"}">${st === "cancel" ? "🚫" : st === "done" ? "✅" : st === "part" ? "◐" : "✏️"}</span>
           <b>${esc(subjectShort(it.c.subject))} ${esc(classNames(it.c))}</b>
           <div class="meta">${esc(stdLabel(b.items))} Std · ${esc(room(it.roomId)?.name || "")}${b.items.length === 2 ? " · Doppelstunde" : b.items.length > 2 ? ` · ${b.items.length} Stunden am Stück` : ""}</div></div>`;
       });
@@ -744,8 +776,8 @@ function renderWeek(items, { clickable, showTeacher, showClass }) {
       items.filter(i => i.kind === "lesson" && i.day === di).forEach(it => {
         const t = teacher(it.c.teacherId), cov = docCovering(idx, date, it);
         const line2 = [showTeacher ? t?.short : "", showClass ? classNames(it.c) : "", room(it.roomId)?.name].filter(Boolean).join(" · ");
-        cards += `<div class="card ${cov ? "click" : ""} ${farbeVon(it.c).dark ? "dark" : ""}" ${cov ? `data-ro="${esc(cov[0])}"` : ""} style="top:${(it.from - lo) * PX}px;height:${(it.to - it.from) * PX - 2}px;${fachStil(farbeVon(it.c))}" title="${esc(`${courseName(it.c)}\n${t?.name || ""}\n${fmt(it.from)}–${fmt(it.to)}${it.band ? "\nSchiene " + it.band.name : ""}${cov ? "\nKlicken: Klassenbuch-Eintrag ansehen" : ""}`)}">
-          ${cov ? `<span class="state">📖</span>` : ""}<b>${it.band ? "≡ " : ""}${esc(subjectShort(it.c.subject))}${showClass ? "" : " " + esc(classNames(it.c))}</b><div class="meta">${esc(line2)}</div></div>`;
+        cards += `<div class="card ${cov ? "click" : ""} ${cov?.[1]?.cancel ? "cancelled" : ""} ${farbeVon(it.c).dark ? "dark" : ""}" ${cov ? `data-ro="${esc(cov[0])}"` : ""} style="top:${(it.from - lo) * PX}px;height:${(it.to - it.from) * PX - 2}px;${fachStil(farbeVon(it.c))}" title="${esc(`${courseName(it.c)}\n${t?.name || ""}\n${fmt(it.from)}–${fmt(it.to)}${it.band ? "\nSchiene " + it.band.name : ""}${cov ? "\nKlicken: Klassenbuch-Eintrag ansehen" : ""}`)}">
+          ${cov ? `<span class="state" ${cov[1].cancel ? `title="entfällt: ${esc(cancelText(cov[1].cancel))}"` : ""}>${cov[1].cancel ? "🚫" : "📖"}</span>` : ""}<b>${it.band ? "≡ " : ""}${esc(subjectShort(it.c.subject))}${showClass ? "" : " " + esc(classNames(it.c))}</b><div class="meta">${esc(line2)}</div></div>`;
       });
     }
     return `<div class="col ${date === todayIso ? "today" : ""} ${di === dayIdx ? "show" : ""}" style="height:${H}px">${cards}</div>`;
@@ -940,6 +972,10 @@ function renderDoc() {
       <div class="seg"><button data-mode="block" class="${mode === "block" ? "on" : ""}">Eine Doku für ${n === 2 ? "beide" : "alle"} Stunden</button><button data-mode="split" class="${mode === "split" ? "on" : ""}">Jede Stunde einzeln</button></div>
       ${mode === "split" ? `<div class="seg">${b.items.map((x, i) => `<button data-part="${i}" class="${i === cur.part ? "on" : ""}">${x.label}. Stunde ${fmt(x.from)}</button>`).join("")}</div>` : ""}
     </div></div>` : ""}
+    ${d.cancel ? `<div class="panel cancelbox"><h2>🚫 Diese Stunde entfällt${it ? ` (${it.label}. Stunde)` : ""}</h2>
+      <p><b>Grund:</b> ${esc(cancelText(d.cancel))}</p>
+      <p class="hint">Die Anwesenheit wird nicht erfasst und die Stunde zählt in keiner Statistik.</p>
+      <div class="row"><button data-act="cancelLesson">Grund ändern</button><button data-act="uncancel">Entfall aufheben</button></div></div>` : `
     <div class="panel">
       <h2>Unterrichtsinhalt${it ? ` – ${it.label}. Stunde` : ""}</h2>
       <div class="fields">
@@ -947,6 +983,8 @@ function renderDoc() {
         <label>Hausaufgaben<input type="text" id="fHw" value="${esc(d.homework)}" placeholder="z. B. AB S. 12 Nr. 3"></label>
         <label>Eigene Notiz<input type="text" id="fNote" value="${esc(d.note)}" placeholder="z. B. nächstes Mal Test zurückgeben"></label>
       </div>
+      <div class="row" style="margin-top:8px"><span class="hint" style="width:90px">Sozialform</span><div class="chips">${SOCIAL.map(([id, l]) => `<button class="tool small ${(d.social || []).includes(id) ? "on" : ""}" data-social="${id}" title="${l}">${l}</button>`).join("")}</div></div>
+      <div class="row" style="margin-top:6px"><span class="hint" style="width:90px">Leistung</span><div class="chips">${EXAMS.map(x => `<button class="tool small exam ${d.exam === x ? "on" : ""}" data-exam="${x}">📝 ${x}</button>`).join("")}</div></div>
       ${prev ? `<div class="quick"><span class="hint">Letztes Mal (${deDate(prev.date)}): ${esc(prev.topic)}</span><button data-act="copyPrev">Thema übernehmen</button>${prev.homework ? `<span class="hint">HA: ${esc(prev.homework)}</span>` : ""}</div>` : ""}
     </div>
     <div class="panel">
@@ -959,9 +997,10 @@ function renderDoc() {
       <div class="matrix" id="matrix">${members.map(s => tileHtml(s, d)).join("") || `<div class="hint">Keine Schüler:innen in diesem Kurs. Über „Kursliste“ hinzufügen.</div>`}</div>
       ${cur.sick?.size ? `<p class="hint">🤒 krank gemeldet: ${[...cur.sick.values()].filter(x => members.some(s => s.id === x.sid)).map(x => esc(student(x.sid)?.name) + (x.note ? " (" + esc(x.note) + ")" : "")).join(", ") || "–"}</p>` : ""}
       ${Object.keys(d.locked || {}).length ? `<p class="hint">🔒 = von der Klassenleitung geändert, hier nicht änderbar.</p>` : ""}
+      <div class="row" style="margin-top:10px"><span class="spacer"></span><button data-act="cancelLesson" title="Die Stunde findet nicht statt">🚫 Stunde entfällt</button></div>
       <div class="counts"><span>Schüler:innen: <b>${members.length}</b></span><span>anwesend: <b>${members.length - (cnt.absent || 0)}</b></span><span>fehlen: <b>${cnt.absent || 0}</b></span><span>verspätet: <b>${cnt.late || 0}</b></span><span>früher weg: <b>${cnt.left || 0}</b></span></div>
     </div>
-    ${gradePanel(members)}
+    ${gradePanel(members)}`}
   </div>`;
 }
 function attText(a, d, long) {
@@ -1107,6 +1146,33 @@ function oralHint(book, members, col) {
     <span class="hint">· bisher ${Math.min(...st)} bis ${Math.max(...st)} mündliche Noten pro Kind in diesem Kurs</span>
     <button data-act="gSuggest">🎲 neu würfeln</button>${col ? "" : `<span class="hint">· Für die Noten erst „+ Bewertung“ anlegen.</span>`}</div>`;
 }
+function cancelLesson() {
+  const d0 = curDoc(false), c0 = d0?.cancel, dlg = $("#dlg"), it = curKeys().mode === "split" ? cur.block.items[cur.part] : null;
+  let reason = c0?.reason || "";
+  const filled = d0 && !d0.cancel && (Object.keys(d0.att || {}).length || Object.keys(d0.marks || {}).length || Object.keys(d0.notes || {}).length || d0.topic);
+  const draw = () => {
+    dlg.innerHTML = `<h2>🚫 Stunde entfällt${it ? ` (${it.label}. Stunde)` : ""}</h2>
+      <p class="hint">${esc(courseName(cur.block.c))}, ${DAY_NAMES[cur.block.day]} ${deDate(cur.date)}. Der Entfall wird dokumentiert. Die Anwesenheit muss nicht erfasst werden und die Stunde zählt in keiner Statistik.</p>
+      <div class="chips cr">${CANCEL_REASONS.map(r => `<button class="tool ${reason === r ? "on" : ""}" data-cr="${esc(r)}">${esc(r)}</button>`).join("")}</div>
+      <label class="hint" style="display:block">Begründung ${reason === "Sonstiges" ? "(bitte angeben)" : "(freiwillig)"}<input type="text" id="crText" value="${esc(c0?.text || $("#crText")?.value || "")}" placeholder="z. B. Wandertag 7b, Vertretung durch …" style="width:100%"></label>
+      ${filled ? `<p class="warn">Schon eingetragenes Thema, Anwesenheit und Auffälligkeiten dieser Stunde werden dabei entfernt.</p>` : ""}
+      <div class="row" style="margin-top:10px"><button class="primary" data-cr="__ok">Entfall eintragen</button><button data-cr="__x">Abbrechen</button></div>`;
+  };
+  draw();
+  dlg.onclick = e => {
+    const v = e.target.closest("[data-cr]")?.dataset.cr; if (!v) return;
+    if (v === "__x") { dlg.close(); return; }
+    if (v !== "__ok") { const txt = $("#crText").value; reason = v; draw(); $("#crText").value = txt; return; }
+    const text = $("#crText").value.trim();
+    if (!reason) { toast("Bitte einen Grund wählen"); return; }
+    if (reason === "Sonstiges" && !text) { toast("Bei „Sonstiges“ bitte kurz begründen"); $("#crText").focus(); return; }
+    const d = curDoc();
+    Object.assign(d, { cancel: { reason, text }, topic: "", homework: "", att: {}, marks: {}, notes: {}, checked: false });
+    cur.tool = null; cur.sel.clear();
+    dlg.close(); changed(); renderDoc();
+  };
+  if (!dlg.open) dlg.showModal();
+}
 function toolClick(id) {
   if (id === "detail" && cur.sel.size === 1) { const sid = [...cur.sel][0]; cur.sel.clear(); editStudent(curKeys().key, sid, renderDoc); return; }
   if (cur.sel.size && id !== "detail") {
@@ -1188,7 +1254,11 @@ function summaryHtml(keys, docs, orig, editable) {
     const row = (field, label, val, warn) => `<div class="it ${editable ? "click" : ""}" ${editable ? `data-sumfield="${field}" data-key="${esc(k)}"` : ""}><span class="k">${label}</span><span class="v ${warn ? "warn" : ""}">${val}</span>${editable ? `<span class="edit">ändern</span>` : ""}</div>`;
     const mark = (a, b) => orig && a !== b ? `<span class="chg">${b ? "geändert" : "neu"}</span>` : "";
     html += `<div class="sum"><h3>${esc(head)}</h3>`;
+    if (d.cancel) { html += `<div class="it ${editable ? "click" : ""}" ${editable ? `data-sumfield="cancel" data-key="${esc(k)}"` : ""}><span class="k">🚫 Entfall</span><span class="v"><b>${esc(cancelText(d.cancel))}</b> ${orig && cancelText(d.cancel) !== cancelText(o?.cancel) ? `<span class="chg">${o?.cancel ? "geändert" : "neu"}</span>` : ""}<br><span class="hint">Keine Anwesenheit, zählt in keiner Statistik.${hasContent(o) && !o.cancel && Object.keys(o.att || {}).length ? " Bisherige Einträge zur Anwesenheit werden entfernt." : ""}</span></span>${editable ? `<span class="edit">ändern</span>` : ""}</div></div>`; continue; }
+    if (o?.cancel) html += `<div class="it"><span class="k">Entfall</span><span class="v"><span class="chg del">aufgehoben (war: ${esc(cancelText(o.cancel))})</span></span></div>`;
     html += row("topic", "Thema", (esc(d.topic) || "kein Thema eingetragen") + mark(d.topic, o?.topic), !d.topic);
+    if (d.social?.length || o?.social?.length) html += row("topic", "Sozialform", (esc((d.social || []).map(socialName).join(", ")) || "–") + mark((d.social || []).join(), (o?.social || []).join()));
+    if (d.exam || o?.exam) html += row("topic", "Leistungsnachweis", (d.exam ? "📝 " + esc(d.exam) : "–") + mark(d.exam || "", o?.exam || ""));
     if (d.homework || o?.homework) html += row("homework", "Hausaufgaben", (esc(d.homework) || "–") + mark(d.homework, o?.homework));
     if (d.note || o?.note) html += row("note", "Eigene Notiz", (esc(d.note) || "–") + mark(d.note, o?.note));
     html += row("checked", "Anwesenheit", d.checked ? "geprüft" : "nicht als geprüft markiert", !d.checked);
@@ -1220,6 +1290,7 @@ function showSummary() {
       dlg.close(); dlg.style.maxWidth = "";
       const i = cur.keys.indexOf(t.dataset.key); if (cur.draft[cur.keys[0]]?.mode === "split" && i >= 0) cur.part = i;
       renderDoc();
+      if (t.dataset.sumfield === "cancel") { cancelLesson(); return; }
       const el = { topic: "#fTopic", homework: "#fHw", note: "#fNote", checked: "[data-act=allPresent]" }[t.dataset.sumfield];
       setTimeout(() => { $(el)?.focus(); $(el)?.scrollIntoView({ block: "center" }); }, 50);
       return;
@@ -1339,6 +1410,14 @@ function repOptions() {
   if (rep.kind === "class") return [...plan.classes].sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true })).map(k => ({ id: k.id, name: "Klasse " + k.name }));
   if (rep.kind === "grade") return [...new Set(plan.classes.map(gradeOf).filter(Boolean))].sort((a, b) => a - b).map(g => ({ id: g, name: "Jahrgang " + g }));
   const mine = new Set(myCourses().map(c => c.id));
+  if (rep.kind === "reihe") {
+    // Kurse, und für Klassen mit mehreren Kursen im selben Fach zusätzlich „Klasse + Fach“
+    const out = [...plan.courses].sort((a, b) => (mine.has(b.id) - mine.has(a.id)) || courseName(a).localeCompare(courseName(b), "de", { numeric: true })).map(c => ({ id: "c:" + c.id, name: courseName(c) + (mine.has(c.id) ? " ★" : "") }));
+    const groups = new Map();
+    for (const c of plan.courses) for (const k of c.classIds || []) { const g = k + "|" + c.subject; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c.id); }
+    for (const [g, ids] of groups) if (ids.length > 1) { const [k, sub] = g.split("|"); out.push({ id: "k:" + g, name: `Klasse ${klass(k)?.name || "?"} · ${sub} (alle Kurse)` }); }
+    return out;
+  }
   return [...plan.courses].sort((a, b) => (mine.has(b.id) - mine.has(a.id)) || courseName(a).localeCompare(courseName(b), "de", { numeric: true })).map(c => ({ id: c.id, name: courseName(c) + (mine.has(c.id) ? " ★" : "") }));
 }
 // Wer gehört zum Bericht, und welche Einträge zählen?
@@ -1346,13 +1425,21 @@ function repScope() {
   if (rep.kind === "student") { const s = student(rep.id); return { people: s ? [s] : [], docOk: () => true, title: s ? s.name : "", sub: s ? "Klasse " + (klass(s.classId)?.name || "?") : "" }; }
   if (rep.kind === "class") { const k = klass(rep.id); return { people: plan.students.filter(s => s.classId === rep.id).sort(byName), docOk: () => true, title: "Klasse " + (k?.name || ""), sub: "alle Fächer" }; }
   if (rep.kind === "grade") { const ks = new Set(plan.classes.filter(k => gradeOf(k) === rep.id).map(k => k.id)); return { people: plan.students.filter(s => ks.has(s.classId)).sort(byName), docOk: () => true, title: "Jahrgang " + rep.id, sub: `${ks.size} Klassen, alle Fächer` }; }
+  if (rep.kind === "reihe") {
+    let ids = [], title = "", sub = "";
+    if (rep.id.startsWith("c:")) { const c = course(rep.id.slice(2)); if (c) { ids = [c.id]; title = courseName(c); sub = "Lehrkraft " + (teacher(c.teacherId)?.name || ""); } }
+    else if (rep.id.startsWith("k:")) { const [k, subj] = rep.id.slice(2).split("|"); const cs = plan.courses.filter(c => c.subject === subj && (c.classIds || []).includes(k)); ids = cs.map(c => c.id); title = `${subj} · Klasse ${klass(k)?.name || ""}`; sub = cs.map(c => courseName(c) + " (" + (teacher(c.teacherId)?.short || "") + ")").join(", "); }
+    const set = new Set(ids), people = [...new Map(ids.flatMap(id => membersOf(course(id))).map(s => [s.id, s])).values()].sort(byName);
+    return { people, docOk: d => set.has(d.courseId), title, sub, courses: ids };
+  }
   const c = course(rep.id);
   return { people: c ? membersOf(c) : [], docOk: d => d.courseId === rep.id, title: c ? courseName(c) : "", sub: c ? "Lehrkraft " + (teacher(c.teacherId)?.name || "") : "" };
 }
 // Alle Einzelereignisse im Zeitraum: je Kind, Stunde und Art ein Eintrag
 function repEvents() {
   const sc = repScope(), ids = new Set(sc.people.map(s => s.id));
-  const docs = allDocs().map(([, d]) => d).filter(d => d.date >= rep.from && d.date <= rep.to && sc.docOk(d)).sort((a, b) => (a.date + a.from).localeCompare(b.date + b.from));
+  const all = allDocs().map(([, d]) => d).filter(d => d.date >= rep.from && d.date <= rep.to && sc.docOk(d)).sort((a, b) => (a.date + a.from).localeCompare(b.date + b.from));
+  const docs = all.filter(d => !d.cancel), cancelled = all.filter(d => d.cancel);
   const ev = [];
   for (const d of docs) {
     const sids = new Set([...Object.keys(d.att || {}), ...Object.keys(d.marks || {}), ...Object.keys(d.notes || {})]);
@@ -1366,7 +1453,7 @@ function repEvents() {
       if (d.notes?.[sid]) ev.push({ ...base, cat: "note", n: 1, text: "„" + d.notes[sid] + "“" });
     }
   }
-  return { sc, docs, ev };
+  return { sc, docs, ev, cancelled, all };
 }
 function renderStats() {
   if (!plan) { $("#report").innerHTML = `<div class="panel">Noch keine Plandatei geladen.</div>`; return; }
@@ -1379,10 +1466,12 @@ function renderStats() {
   $("#repList").innerHTML = opts.map(o => `<option value="${esc(o.name)}">`).join("");
   $("#repFrom").value = rep.from; $("#repTo").value = rep.to; $("#repList2").checked = rep.list;
   $("#repCats").innerHTML = repCats().filter(c => c.id !== "topics" || rep.kind === "course").map(c => `<label class="chip ${rep.cats.has(c.id) ? "on" : ""}"><input type="checkbox" data-cat="${esc(c.id)}" ${rep.cats.has(c.id) ? "checked" : ""}>${esc(c.label)}</label>`).join("");
+  $("#repForm").classList.toggle("reihe", rep.kind === "reihe");
   $("#report").innerHTML = reportHtml();
 }
 function reportHtml() {
-  const { sc, docs, ev } = repEvents();
+  if (rep.kind === "reihe") return reiheHtml();
+  const { sc, docs, ev, cancelled, all } = repEvents();
   const cats = repCats().filter(c => rep.cats.has(c.id) && c.id !== "topics");
   const evs = ev.filter(e => rep.cats.has(e.cat));
   const sum = (cat, list = evs) => list.filter(e => e.cat === cat).reduce((n, e) => n + e.n, 0);
@@ -1390,7 +1479,7 @@ function reportHtml() {
   const per = d => `${deDate(rep.from)} – ${deDate(rep.to)}`;
   const units = docs.reduce((n, d) => n + (d.units || 1), 0);
   let h = `<div class="rep"><div class="rephead"><div><h1>${single ? "Übersicht: " : ""}${esc(sc.title)}</h1><div class="hint">${esc(sc.sub)}</div></div>
-    <div class="sub">Zeitraum ${per()}<br>${docs.length} dokumentierte Einträge (${units} Unterrichtsstunden)<br>erstellt ${deTime(Date.now())}${me ? " von " + esc(teacher(me)?.name || "") : ""}</div></div>`;
+    <div class="sub">Zeitraum ${per()}<br>${docs.length} dokumentierte Einträge (${units} Unterrichtsstunden)${cancelled.length ? `, ${cancelled.length} × Entfall` : ""}<br>erstellt ${deTime(Date.now())}${me ? " von " + esc(teacher(me)?.name || "") : ""}</div></div>`;
   if (!cats.length && !rep.cats.has("topics")) return h + `<p class="hint">Bitte oben auswählen, was der Bericht enthalten soll.</p></div>`;
   // Kennzahlen
   const tile = (v, l, s = "") => `<div class="tile2 ${v ? "" : "zero"}"><div class="v">${v}</div><div class="l">${esc(l)}</div>${s ? `<div class="s">${esc(s)}</div>` : ""}</div>`;
@@ -1430,12 +1519,51 @@ function reportHtml() {
       ${evs.map(e => `<tr><td>${DAYS[(new Date(e.d.date + "T12:00").getDay() + 6) % 7] || ""} ${deDate(e.d.date)}</td><td>${e.d.from}</td>${single ? "" : `<td>${esc(student(e.sid)?.name || "")}</td>`}<td>${esc(subjectShort(course(e.d.courseId)?.subject || ""))}</td><td>${esc(e.text)}</td><td>${esc(e.d.by || "")}</td></tr>`).join("")}</table>`;
   } else if (cats.length && !evs.length) h += `<p class="okbox">Keine Einträge im gewählten Zeitraum.</p>`;
   if (rep.cats.has("topics") && rep.kind === "course") {
-    h += `<h2>Kursheft</h2><table class="replist"><tr><th>Datum</th><th>Zeit</th><th>Std.</th><th>Thema / Inhalt</th><th>Hausaufgaben</th><th>fehlend</th></tr>${docs.map(d => `<tr><td>${deDate(d.date)}</td><td>${d.from}–${d.to}</td><td>${d.units || 1}</td><td>${esc(d.topic) || "–"}</td><td>${esc(d.homework)}</td><td>${Object.values(d.att || {}).filter(a => a.st === "absent").length || ""}</td></tr>`).join("") || `<tr><td colspan="6">Noch nichts dokumentiert.</td></tr>`}</table>`;
+    h += `<h2>Kursheft</h2><table class="replist"><tr><th>Datum</th><th>Zeit</th><th>Std.</th><th>Thema / Inhalt</th><th>Hausaufgaben</th><th>fehlend</th></tr>${all.map(d => d.cancel ? `<tr class="cancelrow"><td>${deDate(d.date)}</td><td>${d.from}–${d.to}</td><td>${d.units || 1}</td><td colspan="3">🚫 Entfall: ${esc(cancelText(d.cancel))}</td></tr>` : `<tr><td>${deDate(d.date)}</td><td>${d.from}–${d.to}</td><td>${d.units || 1}</td><td>${esc(d.topic) || "–"}</td><td>${esc(d.homework)}</td><td>${Object.values(d.att || {}).filter(a => a.st === "absent").length || ""}</td></tr>`).join("") || `<tr><td colspan="6">Noch nichts dokumentiert.</td></tr>`}</table>`;
   }
   h += `<div class="repfoot">Grundlage: gemeinsames Klassenbuch (Einträge aller Lehrkräfte). Fehlstunden = Unterrichtsstunden. Enthält personenbezogene Daten, vertraulich behandeln.</div></div>`;
   return h;
 }
+// Reihenübersicht: alle Stunden eines Kurses (oder Fach einer Klasse) im Zeitraum, für höchstens 2 Seiten A4
+const shortName = s => { const p = s.name.trim().split(/\s+/); return p.length > 1 ? p.slice(0, -1).join(" ") + " " + p[p.length - 1][0] + "." : s.name; };
+function reiheRows() {
+  const { sc, all } = repEvents(), ids = new Set(sc.people.map(s => s.id));
+  return { sc, rows: all.map(d => {
+    const abs = Object.entries(d.att || {}).filter(([sid, a]) => ids.has(sid) && a.st === "absent").map(([sid, a]) => ({ s: student(sid), a })).filter(x => x.s).sort((x, y) => byName(x.s, y.s));
+    return { d, abs };
+  }) };
+}
+function reiheHtml() {
+  const { sc, rows } = reiheRows();
+  const held = rows.filter(r => !r.d.cancel), units = held.reduce((n, r) => n + (r.d.units || 1), 0);
+  const exams = held.filter(r => r.d.exam), hw = held.filter(r => r.d.homework).length;
+  const soc = {}; for (const r of held) for (const x of r.d.social || []) soc[x] = (soc[x] || 0) + 1;
+  const socMax = Math.max(1, ...Object.values(soc));
+  const absBy = new Map(); for (const r of held) for (const { s, a } of r.abs) { const e = absBy.get(s.id) || { s, n: 0, u: 0 }; const n = absentUnits(r.d, a); e.n += n; if (!a.exc) e.u += n; absBy.set(s.id, e); }
+  const absList = [...absBy.values()].sort((a, b) => b.n - a.n || byName(a.s, b.s));
+  const tile = (v, l) => `<div class="tile2"><div class="v">${v}</div><div class="l">${esc(l)}</div></div>`;
+  const absCell = list => list.map(({ s, a }) => `<span class="ab ${a.exc ? "e" : "u"}" title="${esc(attText(a, {}, true))}">${esc(shortName(s))}${a.parts ? " (" + a.parts.length + ")" : ""}</span>`).join(" ");
+  let h = `<div class="rep reihe"><div class="rephead"><div><h1>Reihenübersicht · ${esc(sc.title)}</h1><div class="hint">${esc(sc.sub)}</div></div>
+    <div class="sub">${deDate(rep.from)} – ${deDate(rep.to)}<br>erstellt ${deTime(Date.now())}${me ? " von " + esc(teacher(me)?.name || "") : ""}</div></div>`;
+  h += `<div class="tiles">${tile(units, "Unterrichtsstunden gehalten")}${tile(rows.length - held.length, "Stunden entfallen")}${tile(exams.length, "Klassenarbeiten / Tests")}${tile(hw, "Stunden mit Hausaufgaben")}${tile(held.length ? (held.reduce((n, r) => n + r.abs.length, 0) / held.length).toFixed(1).replace(".", ",") : "–", "fehlen im Schnitt je Stunde")}</div>`;
+  if (!rows.length) return h + `<p class="hint">Im Zeitraum ist für diesen Kurs noch nichts dokumentiert.</p></div>`;
+  h += `<table class="replist reihetab"><colgroup><col style="width:11%"><col style="width:5%"><col style="width:34%"><col style="width:9%"><col style="width:18%"><col style="width:23%"></colgroup>
+    <tr><th>Datum</th><th>Std.</th><th>Thema / Inhalt</th><th>Sozialf.</th><th>Hausaufgaben</th><th>gefehlt</th></tr>
+    ${rows.map(({ d, abs }) => d.cancel
+      ? `<tr class="cancelrow"><td>${DAYS[(new Date(d.date + "T12:00").getDay() + 6) % 7] || ""} ${deDate(d.date).slice(0, 6)}</td><td>${d.labels?.length ? esc(d.labels.join("/")) : d.units || 1}</td><td colspan="4">🚫 Entfall: ${esc(cancelText(d.cancel))}</td></tr>`
+      : `<tr class="${d.exam ? "examrow" : ""}"><td>${DAYS[(new Date(d.date + "T12:00").getDay() + 6) % 7] || ""} ${deDate(d.date).slice(0, 6)}</td><td>${d.labels?.length ? esc(d.labels.join("/")) : d.units || 1}</td><td>${d.exam ? `<span class="exb">📝 ${esc(d.exam)}</span> ` : ""}${esc(d.topic) || "<span class='hint'>kein Thema</span>"}</td><td>${(d.social || []).map(x => `<span class="sf" title="${esc(socialName(x))}">${esc(x)}</span>`).join(" ")}</td><td>${esc(d.homework)}</td><td>${absCell(abs)}</td></tr>`).join("")}</table>`;
+  h += `<div class="reihefoot"><div><h2>Sozialformen</h2>${Object.keys(soc).length ? `<table class="bars">${SOCIAL.filter(([id]) => soc[id]).map(([id, l]) => `<tr><td>${esc(l)}</td><td class="barcell"><div class="bar" style="width:${Math.round(soc[id] / socMax * 100)}%"></div></td><td class="n">${soc[id]}×</td></tr>`).join("")}</table>` : `<p class="hint">Noch keine Sozialformen eingetragen.</p>`}</div>
+    <div><h2>Fehlstunden in der Reihe</h2>${absList.length ? `<table class="bars">${absList.map(e => `<tr><td>${esc(e.s.name)}</td><td class="n">${e.n}</td><td class="n" style="color:var(--muted)">${e.u ? e.u + " unentsch." : "entsch."}</td></tr>`).join("")}</table>` : `<p class="hint">Niemand hat gefehlt.</p>`}</div></div>`;
+  h += `<p class="hint legend">EA Einzelarbeit · PA Partnerarbeit · GA Gruppenarbeit · UG Unterrichtsgespräch · LV Lehrervortrag · SL Stationenlernen · PR Präsentation · <span class="ab u">Name</span> unentschuldigt · <span class="ab e">Name</span> entschuldigt · (n) nur n Stunden der Doppelstunde</p>`;
+  if (rows.length > 45) h += `<p class="warn no-print">Viele Stunden im Zeitraum: Für höchstens 2 Seiten den Zeitraum kürzen (z. B. auf die Reihe).</p>`;
+  return h + `<div class="repfoot">Reihenübersicht aus dem gemeinsamen Klassenbuch. Fehlzeiten ohne Gewähr, maßgeblich ist die Klassenleitung.</div></div>`;
+}
 function repCsv() {
+  if (rep.kind === "reihe") {
+    const { sc, rows } = reiheRows(), q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const lines = [["Datum", "Stunden", "Entfall", "Leistungsnachweis", "Thema", "Sozialform", "Hausaufgaben", "gefehlt"].map(q).join(";"), ...rows.map(({ d, abs }) => [deDate(d.date), d.units || 1, cancelText(d.cancel), d.exam || "", d.topic, (d.social || []).map(socialName).join(", "), d.homework, abs.map(({ s, a }) => s.name + (a.exc ? " (E)" : "")).join(", ")].map(q).join(";"))];
+    download(`reihe-${sc.title}-${rep.from}.csv`.replace(/[\/\\ ]/g, "_"), "\ufeff" + lines.join("\r\n"), "text/csv"); return;
+  }
   const { sc, ev } = repEvents(), evs = ev.filter(e => rep.cats.has(e.cat));
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const cats = repCats().filter(c => rep.cats.has(c.id) && c.id !== "topics");
@@ -1678,6 +1806,7 @@ function lessonDocs(keys, get) {
 function presenceIn(docs, sid) {
   if (!docs.length) return "da";
   let unexc = false;
+  if (docs.some(d => d?.cancel)) return "entfall";
   for (const d of docs) {
     const a = d?.att?.[sid];
     if (!d || a?.st !== "absent" || (a.parts && a.parts.length < (d.units || 1))) return "da";
@@ -1689,7 +1818,7 @@ function presenceIn(docs, sid) {
 const gradeOk = (g, pres) => g == null || g === "" || g === "n.t." || (pres === "da" ? g !== UF : pres === "unentsch" && g === UF);
 const colKeys = col => col.docKeys || (col.docKey ? [col.docKey] : []);
 const colPres = (col, sid) => presenceIn(lessonDocs(colKeys(col), getDoc), sid);
-const presText = { entsch: "fehlte entschuldigt", unentsch: "fehlte unentschuldigt" };
+const presText = { entsch: "fehlte entschuldigt", unentsch: "fehlte unentschuldigt", entfall: "Stunde entfällt" };
 const fmtAvg = (v, scale) => v == null ? "–" : scale === "punkte" ? v.toFixed(1).replace(".", ",") : v.toFixed(2).replace(".", ",");
 let gb = {}; // Schlüssel "Kürzel|Kurs" → { data, raw, owner, cid, mode: "own"|"live"|"copy", grantBy, grantAt }
 const gKey = (owner, cid) => owner + "|" + cid;
@@ -2239,6 +2368,8 @@ document.addEventListener("click", e => {
   if (t.dataset.res) { resolveConflict(t.dataset.res, t.dataset.choice); return; }
   if (t.dataset.memberscourse) { editMembers(course(t.dataset.memberscourse)); return; }
   if (t.dataset.tool) { toolClick(t.dataset.tool); return; }
+  if (t.dataset.social) { const d = curDoc(), l = d.social ||= [], i = l.indexOf(t.dataset.social); i >= 0 ? l.splice(i, 1) : l.push(t.dataset.social); if (!l.length) delete d.social; changed(); renderDoc(); return; }
+  if (t.dataset.exam) { const d = curDoc(); if (d.exam === t.dataset.exam) delete d.exam; else d.exam = t.dataset.exam; changed(); renderDoc(); return; }
   if (t.dataset.gtool !== undefined) { cur.gtool = cur.gtool === t.dataset.gtool ? null : t.dataset.gtool; renderDoc(); return; }
   if (t.dataset.gpick) { cur.gcol = t.dataset.gpick; renderDoc(); return; }
   if (t.dataset.gcol) { editCol(gSel.split("|")[1], t.dataset.gcol); return; }
@@ -2260,6 +2391,8 @@ document.addEventListener("click", e => {
     case "loadPlan": $("#filePlan").click(); break;
     case "closeDoc": case "finish": requestClose(); break;
     case "gotoConf": if (!draftChanged() || confirm("Die Stunde ist noch nicht gespeichert. Trotzdem zu den Konflikten wechseln? Die Eingaben bleiben als Entwurf erhalten.")) { const keep = cur.draft; $("#doc").hidden = true; document.body.style.overflow = ""; cur = null; tab = "conf"; render(); void keep; } break;
+    case "cancelLesson": cancelLesson(); break;
+    case "uncancel": { const d = curDoc(false); if (d) { delete d.cancel; changed(); renderDoc(); } break; }
     case "allPresent": { const d = curDoc(); d.checked = !d.checked; changed(); renderDoc(); break; }
     case "copyPrev": { const p = lastTopic(cur.block.c, curKeys().key); if (p) { curDoc().topic = p.topic; changed(); renderDoc(); } break; }
     case "members": editMembers(cur.block.c); break;

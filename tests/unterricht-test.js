@@ -119,6 +119,31 @@ const FAKE_FS = () => {
   const topic = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem("unterricht-doku-v1")).docs)[0].topic);
   check(topic === "Gedichtanalyse: Erlkönig", "Verwerfen hat nicht verworfen: " + topic);
 
+  // Sozialform und Leistungsnachweis
+  await p.locator(".card.click.dbl").first().click();
+  await p.click("[data-social=GA]"); await p.click("[data-social=UG]"); await p.click("[data-exam=Test]");
+  await p.click("[data-act=finish]");
+  const sozSum = await p.textContent("#dlg");
+  check(sozSum.includes("Gruppenarbeit, Unterrichtsgespräch") && sozSum.includes("📝 Test"), "Sozialform/Test nicht in der Zusammenfassung");
+  await p.click("#dlg [data-s=ok]");
+
+  // Entfall: andere Stunde, vorher ein Kind als fehlend markiert
+  const single = p.locator(".card.click:not(.dbl)").first();
+  await single.click();
+  await p.click("[data-tool=absent]"); await p.locator("#matrix .tile").first().click(); await p.click("[data-tool=absent]");
+  await p.click("[data-act=cancelLesson]");
+  check((await p.textContent("#dlg")).includes("werden dabei entfernt"), "Hinweis auf entfernte Einträge fehlt");
+  await p.click('#dlg [data-cr="Sonstiges"]'); await p.click('#dlg [data-cr="__ok"]');
+  check(await p.locator("#dlg[open]").count() === 1, "Sonstiges ohne Begründung angenommen");
+  await p.fill("#crText", "Wandertag"); await p.click('#dlg [data-cr="__ok"]');
+  check(await p.locator(".cancelbox").count() === 1 && await p.locator("#matrix").count() === 0, "Entfall-Ansicht fehlt oder Anwesenheit noch sichtbar");
+  await p.click("[data-act=finish]");
+  check((await p.textContent("#dlg")).includes("Sonstiges: Wandertag"), "Entfall nicht in der Zusammenfassung");
+  await p.click("#dlg [data-s=ok]");
+  check(await p.locator(".card.click.cancelled").count() === 1 && (await p.locator(".card.click.cancelled").textContent()).includes("🚫"), "Karte zeigt den Entfall nicht");
+  const cdoc = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem("unterricht-doku-v1")).docs).find(d => d.cancel));
+  check(cdoc && !Object.keys(cdoc.att).length, "Entfall: Anwesenheit nicht geleert");
+
   // Bericht: Kurs, Zeitraum Schuljahr, Fehlstunden je Schüler:in (ein Kind 3 Stunden, eins nur 1)
   await p.click("[data-tab=stats]");
   const courseId = await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem("unterricht-doku-v1")).docs)[0].courseId);
@@ -145,6 +170,20 @@ const FAKE_FS = () => {
   await p.emulateMedia({ media: "screen" });
   await p.click("[data-rk=class]");
   await p.screenshot({ path: path.resolve(__dirname, "../tmp-bericht.png"), fullPage: true });
+
+  // Reihenübersicht für den Kurs: höchstens 2 Seiten
+  await p.click("[data-rk=reihe]");
+  await p.selectOption("#repSel", "c:" + courseId);
+  await p.click("[data-rp=year]");
+  const rt = await p.textContent("#report");
+  check(rt.includes("Reihenübersicht") && rt.includes("Gedichtanalyse") && rt.includes("📝 Test") && rt.includes("Gruppenarbeit"), "Reihenübersicht unvollständig");
+  check(await p.locator("#report .reihetab .ab").count() > 0, "Reihenübersicht zeigt keine Fehlenden");
+  await p.emulateMedia({ media: "print" });
+  const rpdf = await p.pdf({ path: path.resolve(__dirname, "../tmp-reihe.pdf"), format: "A4" });
+  await p.emulateMedia({ media: "screen" });
+  const pages = (rpdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) || []).length;
+  check(pages >= 1 && pages <= 2, "Reihenübersicht hat " + pages + " Seiten");
+  await p.click("[data-rk=course]");
 
   // Gemeinsamer Ordner: SCH verbindet, Datei SCH.json entsteht
   await p.evaluate(() => window.__klassenbuch.useDir(window.__fakeDir));
