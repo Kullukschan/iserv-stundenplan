@@ -103,25 +103,31 @@ Erste Zeile = Spaltennamen, bei CSV Trennzeichen Semikolon oder Komma.
 
 ## Benutzung
 
-1. `unterricht.html` im Browser öffnen, **Plandatei öffnen** (oder hineinziehen) und oben rechts auswählen, wer man ist.
+1. `unterricht.html` im Browser öffnen, den gemeinsamen Klassenbuch-Ordner verbinden (siehe unten) oder die Plandatei öffnen, und oben rechts auswählen, wer man ist.
 2. **Mein Plan:** eigene Woche mit echten Daten (KW, vor/zurück, Heute). Auf dem Handy erscheint ein Tag mit Tagesreitern. ✏️ = noch offen, ✅ = dokumentiert, ◐ = teilweise.
-3. **Pläne ansehen:** Plan jeder Lehrkraft, jeder Klasse und jeder Schülerin / jedes Schülers. Schnellwahl „Meine Klassen“ bzw. „Meine Kurse“ → Namen antippen.
+3. **Pläne ansehen:** Plan jeder Lehrkraft, jeder Klasse und jeder Schülerin / jedes Schülers. 📖 auf einer Stunde = Eintrag im gemeinsamen Klassenbuch, antippen zum Ansehen (nur lesen).
 4. **Stunde antippen → Dokumentation:**
    - Thema / Inhalt, Hausaufgaben, eigene Notiz; „Thema übernehmen“ vom letzten Mal.
-   - **Doppelstunden** (gleicher Kurs direkt hintereinander, höchstens 20 Minuten Pause) haben standardmäßig *eine* Doku. Mit „Jede Stunde einzeln“ gibt es je Stunde einen eigenen Eintrag (der bisherige Inhalt wird in jede Stunde übernommen).
-   - **Anwesenheits-Matrix:** Kacheln mit allen Schüler:innen. Zwei Wege, beide mit Wischen über mehrere Namen:
-     - erst Knopf wählen (z. B. „Fehlt“), dann Namen antippen oder mit dem Finger darüberziehen; nochmal antippen nimmt es weg;
-     - oder erst Namen markieren (antippen/ziehen), dann den Knopf drücken.
-   - Knöpfe: Anwesend, Fehlt, Verspätet und Früher gegangen (mit Minuten), Entschuldigt, Stört, Regelverstoß, Mütze/Kappe, Handy, Material fehlt, HA fehlt, Positiv, Notiz. Die Auffälligkeiten lassen sich unter **Daten** anpassen und ergänzen.
-   - „Alle anderen anwesend“ hält fest, dass die Anwesenheit geprüft wurde.
-   - Alles wird sofort gespeichert.
-5. **Auswertung:** je Kurs Fehlstunden (Doppelstunde = 2), davon entschuldigt, Verspätungen mit Minuten, früher gegangen und jede Auffälligkeit; Klick auf eine Zeile zeigt die einzelnen Tage. Darunter das Kursheft mit allen Themen. Export als CSV für Excel.
-6. **Kursliste:** Für WPU- und Teilungskurse, in denen nicht die ganze Klasse sitzt, lässt sich die Liste anpassen (auch mit Schüler:innen anderer Klassen).
+   - **Doppelstunden** (gleicher Kurs direkt hintereinander) haben standardmäßig *eine* Doku, mit „Jede Stunde einzeln“ je Stunde einen eigenen Eintrag.
+   - **Anwesenheits-Matrix:** erst Knopf wählen (z. B. „Fehlt“), dann Namen antippen oder mit dem Finger darüberziehen; oder erst Namen markieren, dann den Knopf drücken. Knöpfe: Anwesend, Fehlt, Verspätet und Früher gegangen (mit Minuten), Entschuldigt, Auffälligkeiten (anpassbar unter **Daten**) und „Einzeln bearbeiten“ (z. B. bei einer Doppelstunde nur in der 1. Stunde gefehlt).
+5. **Prüfen und speichern:** Alle Eingaben sind zuerst ein Entwurf. Vor dem Speichern erscheint eine Zusammenfassung mit allen Einträgen; neue und geänderte sind markiert, entfernte werden mit dem alten Wert angezeigt. Jeder Eintrag lässt sich dort anklicken und einzeln korrigieren. Erst „Bestätigen und speichern“ speichert; „Änderungen verwerfen“ lässt den alten Stand unverändert. Die letzten 5 Fassungen jedes Eintrags werden aufgehoben.
+6. **Auswertung:** je Kurs oder je Klasse über alle Fächer (gemeinsames Klassenbuch): Fehlstunden (Doppelstunde = 2), davon entschuldigt, Verspätungen, früher gegangen, Auffälligkeiten, Themenliste mit Kürzel der eintragenden Lehrkraft. Export als CSV für Excel.
+7. **Konflikte:** Sitzt ein Kind laut Kurslisten zur selben Zeit in zwei Kursen, erscheint es hier (und als Hinweis im Plan und in der Stunde). Eine der beteiligten Lehrkräfte ordnet es verbindlich einem Kurs zu oder ergänzt eine Erklärung; die Entscheidung steht mit Name und Zeit für alle sichtbar da und lässt sich ändern. Kurse in Schienen ohne eigene Kursliste werden extra gemeldet.
 
-## Wo liegen die Daten?
+## Gemeinsames Klassenbuch im IServ-Ordner
 
-- Die Dokumentation liegt im Browser des Geräts. **Daten → Sicherung speichern** erzeugt `unterricht-doku-KÜRZEL-JJJJ-MM-TT.json`; diese Datei in den eigenen IServ-Ordner legen. Auf einem anderen Gerät mit **Sicherung einlesen** übernehmen. Nach 7 Tagen ohne Sicherung erinnert die App daran.
-- Es handelt sich um personenbezogene Schülerdaten. Nur auf dienstlich zugelassenen Geräten nutzen und die Sicherungen nur im eigenen IServ-Bereich ablegen.
-- Grenze dieser Version: Jede Lehrkraft hat ihre eigene Dokumentation. Ein gemeinsames Klassenbuch (z. B. Klassenleitung sieht alle Fehlzeiten) braucht eine Server-Version mit IServ-Anmeldung.
+- Einen IServ-Gruppenordner anlegen (z. B. „Klassenbuch“), auf den alle Lehrkräfte Schreibrechte haben, und dort `unterricht.html` und die Plandatei ablegen.
+- In der App **📁 Ordner verbinden** und diesen Ordner wählen (am Schul-PC als Netzlaufwerk, zu Hause über das IServ-WebDAV-Laufwerk). Das geht in **Chrome und Edge**; der Browser fragt nach jedem Neustart einmal nach der Erlaubnis.
+- Die App legt den Unterordner `klassenbuch` an. **Jede Lehrkraft schreibt nur ihre eigene Datei** `KÜRZEL.json` und liest die Dateien aller anderen. Niemand kann über die App fremde Einträge überschreiben.
+- Abgleich sofort nach jedem Bestätigen und zusätzlich alle 5, 15, 30 oder 60 Minuten (einstellbar). Mehrere Geräte derselben Lehrkraft werden je Eintrag zusammengeführt; der neueste Stand gewinnt.
+- Vor dem Überschreiben der eigenen Datei wird einmal am Tag eine Kopie in `klassenbuch/sicherung` abgelegt.
+- Liegt im Ordner eine Plandatei `stundenplan-daten-….json`, nimmt die App automatisch die neueste. So aktualisieren sich die Pläne aller, sobald die Stundenplanung eine neue Datei ablegt.
+- Ohne Ordner (z. B. iPad, Safari, Firefox) bleiben die Einträge auf dem Gerät; dann unter **Daten** als Datei sichern.
 
-`node tests/unterricht-test.js` prüft die App im Browser (Playwright) mit `tests/fixtures/plan-beispiel.json`.
+**Grenzen:** Wer Schreibrechte auf den Ordner hat, kann die Dateien außerhalb der App (z. B. im IServ-Dateimodul) löschen oder ändern; dagegen helfen die Sicherungskopien und die IServ-Ordnerrechte. Echte Rechte je Person (z. B. „nur Klassenleitung sieht alles“) gibt es erst mit einer Server-Version. Es handelt sich um personenbezogene Schülerdaten: nur auf dienstlich zugelassenen Geräten nutzen.
+
+## Fachfarben
+
+Stundenplaner und Lehrkräfte-App nutzen dieselben Farben: Deutsch rot, Mathe blau, Englisch und Fremdsprachen orange, Biologie grün, Physik gelbgrün, Chemie dunkelgrün, NaWi hellgrün, WAT grau, Sport weiß, Kunst lila, Sachunterricht türkis, Musik rosa, Gesellschaftswissenschaften braun. Wahlpflichtfächer (Name beginnt mit „WPU“) erscheinen schwarz mit der Farbe ihres Fachbereichs als Streifen. Im Stundenplaner unter Stammdaten → Fächer lässt sich jede Farbe ändern; sie wird mit der Plandatei gespeichert und gilt dann auch in der Lehrkräfte-App.
+
+`node tests/unterricht-test.js` prüft die App im Browser (Playwright) mit `tests/fixtures/plan-beispiel.json`, einschließlich zweier Lehrkräfte an einem gemeinsamen Ordner.

@@ -50,7 +50,8 @@ h2 { font-size:17px; margin:0 0 10px; }
 .card.click:hover { outline:2px solid var(--accent); }
 .card.ev { background:repeating-linear-gradient(135deg,#eceff3 0 6px,#e3e7ec 6px 12px); font-style:italic; }
 .card .state { position:absolute; top:3px; right:5px; font-size:13px; }
-.card.dbl { border-left:5px solid rgba(0,0,0,.35); }
+.card.dbl { box-shadow:inset 0 -3px 0 rgba(0,0,0,.18); }
+.card.dark .meta { color:#d5dae1; }
 .empty { padding:30px; text-align:center; color:var(--muted); }
 
 /* Dokumentation */
@@ -105,6 +106,22 @@ dialog { border:none; border-radius:16px; padding:18px; max-width:420px; width:9
 dialog::backdrop { background:rgba(15,23,42,.4); }
 .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#1f2933; color:#fff; padding:10px 16px; border-radius:12px; z-index:100; font-size:14px; }
 .membergrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px,1fr)); gap:4px; max-height:50vh; overflow:auto; margin:8px 0; }
+.badge { display:inline-block; min-width:20px; padding:0 6px; border-radius:999px; background:var(--abs); color:#fff; font-size:12px; font-weight:700; }
+.warnbox { background:#fff7ed; border:1px solid #fdba74; border-radius:12px; padding:10px 12px; margin-bottom:12px; }
+.okbox { background:#f0fdf4; border:1px solid #86efac; border-radius:12px; padding:10px 12px; margin-bottom:8px; }
+.sum { border:1px solid var(--line); border-radius:12px; margin:8px 0; overflow:hidden; }
+.sum h3 { margin:0; padding:8px 12px; background:#f7f9fb; font-size:15px; }
+.sum .it { display:flex; gap:8px; align-items:flex-start; padding:8px 12px; border-top:1px solid var(--line); }
+.sum .it.click { cursor:pointer; } .sum .it.click:hover { background:#f5f8ff; }
+.sum .it .k { min-width:110px; color:var(--muted); font-size:13px; }
+.sum .it .v { flex:1; }
+.sum .it .edit { color:var(--accent); font-size:13px; white-space:nowrap; }
+.chg { font-size:11px; font-weight:700; padding:1px 6px; border-radius:999px; background:#dbeafe; color:#1e40af; margin-left:4px; }
+.chg.del { background:#fee2e2; color:#991b1b; }
+.warn { color:#b45309; }
+#syncState button { min-height:34px; padding:4px 10px; font-size:13px; }
+.conf { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:8px; }
+.conf.open { border-color:#fdba74; background:#fffaf3; }
 .membergrid label { display:flex; gap:6px; align-items:center; padding:4px; }
 
 @media (max-width: 760px) {
@@ -129,9 +146,11 @@ dialog::backdrop { background:rgba(15,23,42,.4); }
     <button data-tab="me" class="on">Mein Plan</button>
     <button data-tab="others">Pläne ansehen</button>
     <button data-tab="stats">Auswertung</button>
+    <button data-tab="conf">Konflikte <span id="confBadge" class="badge" hidden></span></button>
     <button data-tab="data">Daten</button>
   </nav>
   <span class="spacer"></span>
+  <span id="syncState"></span>
   <label class="hint">Ich bin <select id="meSel"></select></label>
 </header>
 
@@ -165,17 +184,36 @@ dialog::backdrop { background:rgba(15,23,42,.4); }
   <section id="tab-stats" hidden>
     <div class="panel no-print">
       <div class="row">
-        <label>Kurs <select id="statCourse"></select></label>
+        <label>Kurs oder Klasse <select id="statCourse"></select></label>
         <label>Zeitraum <select id="statRange"><option value="all">alles</option><option value="30">letzte 30 Tage</option><option value="90">letzte 90 Tage</option></select></label>
         <button data-act="statCsv">Als CSV (Excel)</button>
-        <button data-act="members">Kursliste anpassen</button>
+        <button data-act="members" id="statMembers">Kursliste anpassen</button>
       </div>
       <p class="hint">Fehlstunden zählen Unterrichtsstunden (eine Doppelstunde = 2). Ein Klick auf eine Zeile zeigt die einzelnen Einträge.</p>
     </div>
     <div id="statWrap"></div>
   </section>
 
+  <section id="tab-conf" hidden>
+    <div class="panel">
+      <h2>Konflikte</h2>
+      <p class="hint">Hier erscheint jede Schülerin und jeder Schüler, die laut Kurslisten zur selben Zeit in zwei Kursen sitzen. Eine der beteiligten Lehrkräfte legt fest, wohin das Kind gehört, oder ergänzt eine Erklärung (z. B. „wechselt 14-täglich“). Die Entscheidung wird mit Name und Zeit festgehalten und gilt für alle; sie lässt sich später ändern.</p>
+    </div>
+    <div id="confWrap"></div>
+  </section>
+
   <section id="tab-data" hidden>
+    <div class="panel">
+      <h2>Gemeinsames Klassenbuch (IServ-Ordner)</h2>
+      <p class="hint">Alle Lehrkräfte verbinden denselben Ordner, z. B. den IServ-Gruppenordner „Klassenbuch“ (am Schul-PC als Netzlaufwerk, sonst über WebDAV eingebunden). Die App legt darin den Unterordner <code>klassenbuch</code> an. Jede Lehrkraft schreibt <b>nur ihre eigene Datei</b> (<code>KÜRZEL.json</code>) und liest die Dateien aller anderen. So kann niemand fremde Einträge überschreiben. Vor jedem Überschreiben der eigenen Datei wird einmal am Tag eine Kopie in <code>klassenbuch/sicherung</code> abgelegt. Liegt im Ordner eine Plandatei (<code>stundenplan-daten-….json</code>), wird automatisch die neueste genommen.</p>
+      <p id="folderInfo"></p>
+      <div class="row">
+        <button class="primary" data-act="connect">Ordner verbinden</button>
+        <button data-act="syncNow">Jetzt abgleichen</button>
+        <label class="hint">Abgleich alle <select id="syncMin"><option value="5">5 Minuten</option><option value="15">15 Minuten</option><option value="30">30 Minuten</option><option value="60">60 Minuten</option></select></label>
+      </div>
+      <div id="folderFiles" style="margin-top:8px"></div>
+    </div>
     <div class="panel">
       <h2>Stundenplan</h2>
       <p id="planInfo" class="hint"></p>
@@ -183,8 +221,8 @@ dialog::backdrop { background:rgba(15,23,42,.4); }
       <p class="hint">Die Plandatei kommt aus der Stundenplanung (Knopf „Speichern“ dort). Sie wird nur gelesen, nie verändert.</p>
     </div>
     <div class="panel">
-      <h2>Meine Dokumentation sichern</h2>
-      <p class="hint">Die Einträge (Themen, Fehlzeiten, Auffälligkeiten) werden in diesem Browser gespeichert. Bitte regelmäßig als Datei sichern und in den eigenen IServ-Ordner legen, z. B. am Ende jeder Woche. Beim Wechsel auf ein anderes Gerät dort „Sicherung einlesen“.</p>
+      <h2>Ohne gemeinsamen Ordner: Sicherung als Datei</h2>
+      <p class="hint">Nur nötig, wenn kein Ordner verbunden ist (z. B. am iPad). Die Einträge liegen dann nur in diesem Browser; bitte regelmäßig als Datei sichern.</p>
       <p id="backupInfo" class="hint"></p>
       <div class="row">
         <button class="primary" data-act="export">Sicherung speichern</button>
@@ -198,9 +236,9 @@ dialog::backdrop { background:rgba(15,23,42,.4); }
       <div class="row" style="margin-top:8px"><button data-act="addTag">+ Auffälligkeit</button><button data-act="resetTags">Standard wiederherstellen</button></div>
     </div>
     <div class="panel">
-      <h2>Alles löschen</h2>
-      <p class="hint">Löscht die Dokumentation in diesem Browser (vorher sichern!).</p>
-      <button data-act="wipe">Dokumentation in diesem Browser löschen</button>
+      <h2>Lokale Kopie löschen</h2>
+      <p class="hint">Löscht die Einträge in diesem Browser, z. B. an einem geliehenen Gerät. Einträge im gemeinsamen Ordner bleiben erhalten.</p>
+      <button data-act="wipe">Lokale Kopie löschen</button>
     </div>
   </section>
 </main>
@@ -216,9 +254,8 @@ dialog::backdrop { background:rgba(15,23,42,.4); }
 "use strict";
 
 // ---------- Hilfen ----------
-const PLAN_KEY = "unterricht-plan-v1", DOKU_KEY = "unterricht-doku-v1", ME_KEY = "unterricht-ich";
+const PLAN_KEY = "unterricht-plan-v1", DOKU_KEY = "unterricht-doku-v1", ME_KEY = "unterricht-ich", SHARED_KEY = "unterricht-gemeinsam-v1", DRAFT_KEY = "unterricht-entwurf-v1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr"], DAY_NAMES = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag"];
-const PALETTE = ["#cfe0ff", "#ffe1c7", "#d6f2d8", "#f7d4e7", "#e5dcff", "#fff1b8", "#cdeff2", "#f2d6cc", "#dfe8c8", "#e8e8e8"];
 const PX = 1.1; // Pixel pro Minute
 const DOUBLE_GAP = 20; // höchstens so viele Minuten Pause zwischen zwei Stunden einer Doppelstunde
 const DEFAULT_TAGS = [
@@ -238,18 +275,56 @@ const pad = n => String(n).padStart(2, "0");
 const toMin = t => { const [h, m] = String(t || "").split(":").map(Number); return Number.isFinite(h) ? h * 60 + (m || 0) : NaN; };
 const fmt = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const deDate = s => { const [y, m, d] = s.split("-"); return `${d}.${m}.${y}`; };
+const deDate = s => { const [y, m, d] = String(s).split("-"); return `${d}.${m}.${y}`; };
+const deTime = ts => new Date(ts).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const mondayOf = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const wd = (x.getDay() + 6) % 7; x.setDate(x.getDate() - wd); return x; };
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const kw = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const dn = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - dn); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
-const colorOf = s => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; };
+// ==== Fachfarben: in stundenplan.html und unterricht.html identisch halten (Test prüft das) ====
+// Grundfarbe je Fach. Wahlpflichtfächer (WPU …) werden dunkel mit der Farbe ihres Fachbereichs als Streifen.
+// Eine im Stundenplaner unter Stammdaten → Fächer gewählte Farbe hat Vorrang und gilt für beide Programme.
+const FACHFARBEN = [
+  ["#e53935", /deutsch/, /^(d|de|deu)$/],
+  ["#1e66f5", /mathe/, /^(m|ma|mat)$/],
+  ["#f57c00", /englisch|franz|spanisch|latein|russisch|türkisch|turkisch|italienisch|polnisch|arabisch|chinesisch|griechisch|fremdsprache/, /^(e|en|eng|f|fr|frz|spa|l|la|lat|ru|tü)$/],
+  ["#c0ca33", /physik/, /^(ph|phy)$/],
+  ["#1b5e20", /chemie/, /^(ch|che)$/],
+  ["#7cb342", /nawi|naturwiss/, /^(nw|nawi)$/],
+  ["#2e9e44", /bio/, /^(bi|bio)$/],
+  ["#8d8d8d", /^wat$|^wrt$|wirtschaft|arbeit|technik|werk/, /^(wat|wrt|te|tec)$/],
+  ["#ffffff", /sport/, /^(spo|sp)$/],
+  ["#8e24aa", /kunst/, /^(ku|kun)$/],
+  ["#00acc1", /sachunterricht/, /^(su|sach)$/],
+  ["#ec407a", /musik/, /^(mu|mus)$/],
+  ["#8d5524", /geschicht|geograf|geograph|erdkunde|politik|sozial|gesellschaft|gewi|ethik|lebenskunde|philosoph/, /^(ge|geo|ek|pb|po|eth|gewi)$/]
+];
+const FACH_REST = ["#5c6bc0", "#26a69a", "#ff7043", "#9ccc65", "#ab47bc", "#ffca28", "#78909c"];
+function fachMix(hex, w) { const n = parseInt(hex.slice(1), 16), m = (v, i) => Math.round(((n >> i) & 255) * (1 - w) + 255 * w); return "#" + [m(0, 16), m(0, 8), m(0, 0)].map(v => v.toString(16).padStart(2, "0")).join(""); }
+function fachFarbe(name, short, eigene) {
+  const raw = String(name || "").trim(), kurz = String(short || "").toLowerCase();
+  const wpu = /^(wpu|wpk|wpf|wp|wahlpflicht)/i.test(raw) || /^wp/.test(kurz);
+  const rest = raw.replace(/^(wpu|wpk|wpf|wp|wahlpflicht(fach|kurs|unterricht)?)\s*/i, "").toLowerCase();
+  let base = /^#[0-9a-f]{6}$/i.test(eigene || "") ? eigene : null;
+  if (!base) base = FACHFARBEN.find(([, wort]) => wort.test(rest))?.[0] || (!wpu && FACHFARBEN.find(([, , abk]) => abk.test(kurz))?.[0]) || null;
+  if (!base) { let h = 0; for (const ch of rest) h = (h * 31 + ch.charCodeAt(0)) >>> 0; base = FACH_REST[h % FACH_REST.length]; }
+  const hell = base.toLowerCase() === "#ffffff";
+  if (wpu) return { bg: "#23272e", fg: "#ffffff", line: hell ? "#d0d4da" : base, dark: true, base };
+  return { bg: hell ? "#ffffff" : fachMix(base, 0.75), fg: "#1f2933", line: hell ? "#b8bec6" : base, dark: false, base };
+}
+const fachStil = f => `background:${f.bg};color:${f.fg};border-left:6px solid ${f.line}`;
+// ==== Ende Fachfarben ====
 function toast(msg) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 2600); }
 const load = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 
 // ---------- Zustand ----------
+// doku: eigene Einträge dieses Geräts. docs[Schlüssel] = { …, by: Kürzel, savedAt }; gelöschte Einträge bleiben als { deleted: true }
+// stehen, damit der Abgleich sie nicht wiederherstellt. members[Kurs] = { ids, by, savedAt }, res[Konflikt] = { choice, text, by, savedAt }.
 let plan = load(PLAN_KEY, null);
-let doku = load(DOKU_KEY, null) || { version: 1, docs: {}, members: {}, tags: structuredClone(DEFAULT_TAGS), lastExport: null };
-doku.docs ||= {}; doku.members ||= {}; doku.tags ||= structuredClone(DEFAULT_TAGS);
+let doku = load(DOKU_KEY, null) || {};
+doku.version = 2; doku.docs ||= {}; doku.members ||= {}; doku.res ||= {}; doku.history ||= {}; doku.tags ||= structuredClone(DEFAULT_TAGS); doku.syncMin ||= 5;
+for (const [k, v] of Object.entries(doku.members)) if (Array.isArray(v)) doku.members[k] = { ids: v, savedAt: 1 };
+let shared = load(SHARED_KEY, {}); // { Kürzel: { docs, members, res, savedAt, file } } aus dem gemeinsamen Ordner
 let me = localStorage.getItem(ME_KEY) || "";
 let week = mondayOf(new Date());
 let dayIdx = Math.min(4, (new Date().getDay() + 6) % 7);
@@ -257,26 +332,52 @@ let tab = "me";
 let other = { kind: "teacher", id: "" };
 let saveTimer = null;
 
-function saveDoku() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { localStorage.setItem(DOKU_KEY, JSON.stringify(doku)); const s = $("#savedNote"); if (s) { s.textContent = "✓ gespeichert"; } }, 250); }
-function saveNow() { clearTimeout(saveTimer); localStorage.setItem(DOKU_KEY, JSON.stringify(doku)); }
+function saveDoku() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 250); }
+function saveNow() { clearTimeout(saveTimer); if (!store(DOKU_KEY, doku)) toast("Speicher des Browsers ist voll!"); }
 
 // ---------- Plandaten lesen ----------
 const byId = (arr, id) => (arr || []).find(x => x.id === id);
-const teacher = id => byId(plan.teachers, id), klass = id => byId(plan.classes, id), room = id => byId(plan.rooms, id), course = id => byId(plan.courses, id);
+const teacher = id => byId(plan?.teachers, id), klass = id => byId(plan?.classes, id), room = id => byId(plan?.rooms, id), course = id => byId(plan?.courses, id), student = id => byId(plan?.students, id);
 const subjectShort = name => (plan.subjects || []).find(s => s.name === name)?.short || name;
+const farbeVon = c => { const f = (plan.subjects || []).find(s => s.name === c.subject); return fachFarbe(c.subject, f?.short, f?.color); };
 const classNames = c => c.classIds.map(id => klass(id)?.name).filter(Boolean).join("/");
+const courseName = c => c ? `${c.subject} ${classNames(c)}` : "?";
+const myShort = () => teacher(me)?.short || "";
+const teacherByShort = s => plan?.teachers.find(t => t.short === s);
 function slotOf(l) {
   const dep = byId(plan.departments, l.deptId);
   return dep?.days?.[l.day]?.find(s => s.id === l.slotId) || null;
 }
 const sortName = s => { const p = s.name.trim().split(/\s+/); return (p.length > 1 ? p[p.length - 1] + " " + p.slice(0, -1).join(" ") : s.name).toLowerCase(); };
-// Schüler eines Kurses: eigene Kursliste der Lehrkraft > Kursliste aus der Planung > alle Schüler der Klassen
-function membersOf(c) {
-  const ids = doku.members[c.id] || c.studentIds;
-  const list = ids ? ids.map(id => byId(plan.students, id)).filter(Boolean) : plan.students.filter(s => c.classIds.includes(s.classId));
-  return list.sort((a, b) => sortName(a).localeCompare(sortName(b), "de"));
+const byName = (a, b) => sortName(a).localeCompare(sortName(b), "de");
+
+// Neuester Stand gewinnt (je Eintrag), egal von welchem Gerät oder aus welcher Datei
+const newer = (a, b) => !a ? b : !b ? a : (a.savedAt || 0) >= (b.savedAt || 0) ? a : b;
+function sharedGet(field, k) { let v = doku[field][k]; for (const sh of Object.values(shared)) v = newer(v, sh[field]?.[k]); return v; }
+const getDoc = k => { const d = sharedGet("docs", k); return d && !d.deleted ? d : null; };
+function allKeys(field) { const ks = new Set(Object.keys(doku[field])); for (const sh of Object.values(shared)) Object.keys(sh[field] || {}).forEach(k => ks.add(k)); return ks; }
+function allDocs() { const out = []; for (const k of allKeys("docs")) { const d = getDoc(k); if (d) out.push([k, d]); } return out; }
+
+// Kursliste: gemeinsame Liste der Lehrkraft > Liste aus der Planung > alle Schüler der Klassen.
+function rawMembers(c) {
+  const m = sharedGet("members", c.id);
+  const ids = m?.ids || c.studentIds;
+  return ids ? ids.map(student).filter(Boolean) : plan.students.filter(s => c.classIds.includes(s.classId));
 }
-const courseHasStudent = (c, s) => (c.studentIds ? c.studentIds.includes(s.id) : c.classIds.includes(s.classId));
+const hasOwnList = c => !!(sharedGet("members", c.id)?.ids || c.studentIds);
+// Schüler, die per Konfliktlösung verbindlich einem anderen Kurs zugeordnet wurden, fallen aus diesem Kurs heraus.
+function membersOf(c) {
+  const out = rawMembers(c).filter(s => {
+    for (const k of allKeys("res")) {
+      const r = sharedGet("res", k);
+      if (!r || r.sid !== s.id || !r.choice || r.choice === c.id || !r.courses?.includes(c.id)) continue;
+      return false;
+    }
+    return true;
+  });
+  return out.sort(byName);
+}
+const courseHasStudent = (c, s) => membersOf(c).some(x => x.id === s.id);
 
 // Alle Stunden als Einträge mit Uhrzeit
 function allItems() {
@@ -286,14 +387,14 @@ function allItems() {
     if (!c || !s) continue;
     out.push({ kind: "lesson", l, c, day: l.day, from: toMin(s.from), to: toMin(s.to), label: s.label, roomId: l.roomId || c.roomId, band: l.bandId ? byId(plan.bands, l.bandId) : null });
   }
-  for (const e of plan.events || []) {
-    out.push({ kind: "event", e, day: e.day, from: toMin(e.from), to: toMin(e.to), roomId: e.roomId });
-  }
+  for (const e of plan.events || []) out.push({ kind: "event", e, day: e.day, from: toMin(e.from), to: toMin(e.to), roomId: e.roomId });
   return out;
 }
 function itemsFor(kind, id) {
   if (!plan || !id) return [];
-  const st = kind === "student" ? byId(plan.students, id) : null;
+  const st = kind === "student" ? student(id) : null;
+  const memberCache = new Map();
+  const isMember = c => { if (!memberCache.has(c.id)) memberCache.set(c.id, courseHasStudent(c, st)); return memberCache.get(c.id); };
   return allItems().filter(it => {
     if (it.kind === "event") {
       if (kind === "teacher") return (it.e.teacherIds || []).includes(id);
@@ -303,7 +404,7 @@ function itemsFor(kind, id) {
     }
     if (kind === "teacher") return it.c.teacherId === id;
     if (kind === "class") return it.c.classIds.includes(id);
-    if (kind === "student") return st && courseHasStudent(it.c, st);
+    if (kind === "student") return st && isMember(it.c);
     return false;
   });
 }
@@ -320,23 +421,73 @@ function blocksOf(items) {
   return blocks;
 }
 
+// ---------- Konflikte: Schüler gleichzeitig in zwei Kursen ----------
+const confId = (sid, a, b) => [sid, ...[a, b].sort()].join("|");
+function findConflicts() {
+  if (!plan) return [];
+  const lessons = allItems().filter(i => i.kind === "lesson");
+  const mem = new Map(plan.courses.map(c => [c.id, new Set(rawMembers(c).map(s => s.id))]));
+  const seen = new Map(), inBand = new Set((plan.bands || []).flatMap(b => b.members));
+  for (let i = 0; i < lessons.length; i++) for (let j = i + 1; j < lessons.length; j++) {
+    const a = lessons[i], b = lessons[j];
+    if (a.day !== b.day || a.c.id === b.c.id || a.from >= b.to || b.from >= a.to) continue;
+    // Kurse ohne eigene Liste (ganze Klasse) überschneiden sich nur in Schienen; das ist kein Fehler einer Person.
+    // Schienenkurse ohne Liste sind unbekannt besetzt und werden extra gemeldet („Kursliste fehlt“).
+    if (!hasOwnList(a.c) && !hasOwnList(b.c)) continue;
+    if ((inBand.has(a.c.id) && !hasOwnList(a.c)) || (inBand.has(b.c.id) && !hasOwnList(b.c))) continue;
+    for (const sid of mem.get(a.c.id)) {
+      if (!mem.get(b.c.id).has(sid)) continue;
+      const id = confId(sid, a.c.id, b.c.id);
+      if (!seen.has(id)) seen.set(id, { id, sid, courses: [a.c.id, b.c.id].sort(), times: [] });
+      seen.get(id).times.push(`${DAYS[a.day]} ${fmt(Math.max(a.from, b.from))}`);
+    }
+  }
+  return [...seen.values()].map(c => ({ ...c, res: sharedGet("res", c.id) })).map(c => ({ ...c, open: !c.res || (!c.res.choice && !c.res.text) }));
+}
+// Kurse in Schienen ohne eigene Kursliste: dort sitzt nicht die ganze Klasse
+function bandCoursesWithoutList() {
+  if (!plan) return [];
+  const ids = new Set((plan.bands || []).flatMap(b => b.members));
+  return plan.courses.filter(c => ids.has(c.id) && !hasOwnList(c));
+}
+const involvesMe = cf => cf.courses.some(id => course(id)?.teacherId === me);
+function updateBadge() {
+  const n = findConflicts().filter(c => c.open && involvesMe(c)).length;
+  const b = $("#confBadge"); b.hidden = !n; b.textContent = n;
+}
+
 // ---------- Dokumentation: Speichermodell ----------
 // Schlüssel je Unterrichtsstunde: Datum|Kurs|Beginn. Eine Doppelstunde mit gemeinsamer Doku liegt
 // unter dem Schlüssel der ersten Stunde mit mode "block" und units = Anzahl Stunden.
 const keyOf = (date, it) => `${date}|${it.c.id}|${fmt(it.from)}`;
 const emptyDoc = () => ({ topic: "", homework: "", note: "", att: {}, marks: {}, notes: {}, checked: false });
-function docState(date, block) {
+const docGet = k => cur ? cur.draft[k] : getDoc(k);
+function docState(date, block, get = docGet) {
   const k0 = keyOf(date, block.items[0]);
-  const first = doku.docs[k0];
-  const mode = block.items.length > 1 ? (first?.mode || "block") : "single";
+  const mode = block.items.length > 1 ? (get(k0)?.mode || "block") : "single";
   return { k0, mode };
 }
-function hasContent(d) { return !!d && (d.topic || d.homework || d.note || d.checked || Object.keys(d.att || {}).length || Object.keys(d.marks || {}).length); }
+function hasContent(d) { return !!d && !d.deleted && !!(d.topic || d.homework || d.note || d.checked || Object.keys(d.att || {}).length || Object.keys(d.marks || {}).length || Object.keys(d.notes || {}).length); }
+const sig = d => hasContent(d) ? JSON.stringify([d.topic, d.homework, d.note, d.checked, d.mode || "", sortObj(d.att), sortObj(d.marks), sortObj(d.notes)]) : "";
+const sortObj = o => Object.keys(o || {}).sort().map(k => [k, o[k]]);
 function blockStatus(date, block) {
-  const { k0, mode } = docState(date, block);
-  if (mode !== "split") return hasContent(doku.docs[k0]) ? "done" : "";
-  const n = block.items.filter(it => hasContent(doku.docs[keyOf(date, it)])).length;
+  const { k0, mode } = docState(date, block, getDoc);
+  if (mode !== "split") return hasContent(getDoc(k0)) ? "done" : "";
+  const n = block.items.filter(it => hasContent(getDoc(keyOf(date, it)))).length;
   return n === block.items.length ? "done" : n ? "part" : "";
+}
+// Fehlstunden eines Eintrags (bei Doppelstunden ggf. nur einzelne Stunden)
+const absentUnits = (d, a) => a?.st !== "absent" ? 0 : a.parts ? a.parts.length : (d.units || 1);
+function docIndex() {
+  const idx = new Map();
+  for (const [k, d] of allDocs()) { const key = d.date + "|" + d.courseId; if (!idx.has(key)) idx.set(key, []); idx.get(key).push([k, d]); }
+  return idx;
+}
+// Eintrag, der eine bestimmte Stunde abdeckt (auch als Teil einer Doppelstunde)
+function docCovering(idx, date, it) {
+  const list = idx.get(date + "|" + it.c.id) || [];
+  const f = fmt(it.from), t = fmt(it.to);
+  return list.find(([, d]) => d.from === f) || list.find(([, d]) => d.mode === "block" && d.from <= f && d.to >= t) || null;
 }
 
 // ---------- Wochenansicht ----------
@@ -350,6 +501,7 @@ function weekBar() {
   </div>
   <div class="daytabs">${DAYS.map((d, i) => `<button data-day="${i}" class="${i === dayIdx ? "on" : ""}">${d} ${addDays(week, i).getDate()}.</button>`).join("")}</div>`;
 }
+const stdLabel = items => items.length > 1 ? `${items[0].label}.–${items[items.length - 1].label}.` : items[0].label + ".";
 function renderWeek(items, { clickable, showTeacher, showClass }) {
   if (!items.length) return `<div class="panel empty">Keine Stunden im Plan.</div>`;
   const lo = Math.floor(Math.min(...items.map(i => i.from)) / 30) * 30, hi = Math.ceil(Math.max(...items.map(i => i.to)) / 30) * 30;
@@ -358,29 +510,28 @@ function renderWeek(items, { clickable, showTeacher, showClass }) {
   for (let m = lo; m <= hi; m += 30) axis += `<span style="top:${(m - lo) * PX}px">${m % 60 ? "" : fmt(m)}</span>`;
   const heads = DAYS.map((d, i) => { const dt = addDays(week, i); return `<div class="dayhead ${iso(dt) === todayIso ? "today" : ""} ${i === dayIdx ? "show" : ""}">${DAY_NAMES[i]}<small>${pad(dt.getDate())}.${pad(dt.getMonth() + 1)}.</small></div>`; }).join("");
   const blocks = clickable ? blocksOf(items) : null;
+  const idx = clickable ? null : docIndex();
   const cols = DAYS.map((_, di) => {
     const date = iso(addDays(week, di));
     let cards = "";
-    const evs = items.filter(i => i.kind === "event" && i.day === di);
-    for (const it of evs) {
+    for (const it of items.filter(i => i.kind === "event" && i.day === di)) {
       const cat = (plan.categories || []).find(g => g.id === it.e.categoryId)?.name || "Termin";
       cards += `<div class="card ev" style="top:${(it.from - lo) * PX}px;height:${Math.max(18, (it.to - it.from) * PX - 2)}px" title="${esc(cat)}"><b>${esc(it.e.title || cat)}</b><div class="meta">${fmt(it.from)}–${fmt(it.to)} ${esc(room(it.roomId)?.name || "")}</div></div>`;
     }
     if (clickable) {
       blocks.filter(b => b.day === di).forEach(b => {
         const st = blockStatus(date, b), it = b.items[0];
-        const idx = blocks.indexOf(b);
-        cards += `<div class="card click ${b.items.length > 1 ? "dbl" : ""}" data-block="${idx}" data-date="${date}" style="top:${(b.from - lo) * PX}px;height:${(b.to - b.from) * PX - 2}px;background:${colorOf(it.c.subject + classNames(it.c))}">
+        cards += `<div class="card click ${b.items.length > 1 ? "dbl" : ""} ${farbeVon(it.c).dark ? "dark" : ""}" data-block="${blocks.indexOf(b)}" data-date="${date}" style="top:${(b.from - lo) * PX}px;height:${(b.to - b.from) * PX - 2}px;${fachStil(farbeVon(it.c))}">
           <span class="state" title="${st === "done" ? "dokumentiert" : st === "part" ? "teilweise dokumentiert" : "noch nicht dokumentiert"}">${st === "done" ? "✅" : st === "part" ? "◐" : "✏️"}</span>
           <b>${esc(subjectShort(it.c.subject))} ${esc(classNames(it.c))}</b>
-          <div class="meta">${b.items.length > 1 ? `${esc(b.items[0].label)}.–${esc(b.items[b.items.length - 1].label)}.` : esc(it.label) + "."} Std · ${esc(room(it.roomId)?.name || "")}${b.items.length === 2 ? " · Doppelstunde" : b.items.length > 2 ? ` · ${b.items.length} Stunden am Stück` : ""}</div></div>`;
+          <div class="meta">${esc(stdLabel(b.items))} Std · ${esc(room(it.roomId)?.name || "")}${b.items.length === 2 ? " · Doppelstunde" : b.items.length > 2 ? ` · ${b.items.length} Stunden am Stück` : ""}</div></div>`;
       });
     } else {
       items.filter(i => i.kind === "lesson" && i.day === di).forEach(it => {
-        const t = teacher(it.c.teacherId);
+        const t = teacher(it.c.teacherId), cov = docCovering(idx, date, it);
         const line2 = [showTeacher ? t?.short : "", showClass ? classNames(it.c) : "", room(it.roomId)?.name].filter(Boolean).join(" · ");
-        cards += `<div class="card" style="top:${(it.from - lo) * PX}px;height:${(it.to - it.from) * PX - 2}px;background:${colorOf(it.c.subject)}" title="${esc(`${it.c.subject} ${classNames(it.c)}\n${t?.name || ""}\n${fmt(it.from)}–${fmt(it.to)}${it.band ? "\nSchiene " + it.band.name : ""}`)}">
-          <b>${it.band ? "≡ " : ""}${esc(subjectShort(it.c.subject))}${showClass ? "" : " " + esc(classNames(it.c))}</b><div class="meta">${esc(line2)}</div></div>`;
+        cards += `<div class="card ${cov ? "click" : ""} ${farbeVon(it.c).dark ? "dark" : ""}" ${cov ? `data-ro="${esc(cov[0])}"` : ""} style="top:${(it.from - lo) * PX}px;height:${(it.to - it.from) * PX - 2}px;${fachStil(farbeVon(it.c))}" title="${esc(`${courseName(it.c)}\n${t?.name || ""}\n${fmt(it.from)}–${fmt(it.to)}${it.band ? "\nSchiene " + it.band.name : ""}${cov ? "\nKlicken: Klassenbuch-Eintrag ansehen" : ""}`)}">
+          ${cov ? `<span class="state">📖</span>` : ""}<b>${it.band ? "≡ " : ""}${esc(subjectShort(it.c.subject))}${showClass ? "" : " " + esc(classNames(it.c))}</b><div class="meta">${esc(line2)}</div></div>`;
       });
     }
     return `<div class="col ${date === todayIso ? "today" : ""} ${di === dayIdx ? "show" : ""}" style="height:${H}px">${cards}</div>`;
@@ -396,13 +547,15 @@ function renderMe() {
   if (!plan) { $("#meWrap").innerHTML = ""; return; }
   if (!me || !teacher(me)) { $("#meWrap").innerHTML = `<div class="panel">Bitte oben rechts auswählen, wer Sie sind.</div>`; return; }
   const items = itemsFor("teacher", me);
-  $("#meWrap").innerHTML = weekBar() + `<p class="hint no-print">Auf eine Stunde tippen, um Thema, Fehlzeiten und Auffälligkeiten einzutragen. ✏️ offen · ✅ dokumentiert · ◐ teilweise.</p>` + renderWeek(items, { clickable: true });
+  const open = findConflicts().filter(c => c.open && involvesMe(c)).length;
+  $("#meWrap").innerHTML = (open ? `<div class="warnbox no-print">⚠️ ${open === 1 ? "Ein Kind sitzt" : open + " Kinder sitzen"} laut Kurslisten zur selben Zeit in einem Ihrer Kurse und in einem anderen Kurs. <button data-tab="conf">Konflikte ansehen</button></div>` : "")
+    + weekBar() + `<p class="hint no-print">Auf eine Stunde tippen, um Thema, Fehlzeiten und Auffälligkeiten einzutragen. ✏️ offen · ✅ dokumentiert · ◐ teilweise.</p>` + renderWeek(items, { clickable: true });
 }
 function otherOptions() {
   if (!plan) return [];
   if (other.kind === "teacher") return plan.teachers.map(t => ({ id: t.id, name: `${t.short} – ${t.name}` })).sort((a, b) => a.name.localeCompare(b.name, "de"));
   if (other.kind === "class") return plan.classes.map(c => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
-  return [...plan.students].sort((a, b) => sortName(a).localeCompare(sortName(b), "de")).map(s => ({ id: s.id, name: `${s.name} (${klass(s.classId)?.name || "?"})` }));
+  return [...plan.students].sort(byName).map(s => ({ id: s.id, name: `${s.name} (${klass(s.classId)?.name || "?"})` }));
 }
 function renderOthers() {
   if (!plan) { $("#otherWrap").innerHTML = `<div class="panel">Noch keine Plandatei geladen (Reiter „Daten“).</div>`; return; }
@@ -411,13 +564,12 @@ function renderOthers() {
   if (!opts.some(o => o.id === other.id)) other.id = other.kind === "teacher" && me ? me : (opts[0]?.id || "");
   $("#otherSel").innerHTML = opts.map(o => `<option value="${o.id}" ${o.id === other.id ? "selected" : ""}>${esc(o.name)}</option>`).join("");
   $("#otherList").innerHTML = opts.map(o => `<option value="${esc(o.name)}">`).join("");
-  // Schnellwahl: Klassen bzw. Schüler, die ich unterrichte
   let quick = "";
   if (me && other.kind !== "teacher") {
     const myCourses = [...new Set(itemsFor("teacher", me).filter(i => i.kind === "lesson").map(i => i.c))];
     if (other.kind === "class") {
       const ids = [...new Set(myCourses.flatMap(c => c.classIds))];
-      quick = ids.map(id => klass(id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true })).map(k => `<button class="tool" data-pick="${k.id}">${esc(k.name)}</button>`).join("");
+      quick = ids.map(klass).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true })).map(k => `<button class="tool" data-pick="${k.id}">${esc(k.name)}</button>`).join("");
       if (quick) quick = `<span class="hint">Meine Klassen:</span> ` + quick;
     } else {
       quick = `<span class="hint">Meine Kurse:</span> ` + myCourses.map(c => `<button class="tool" data-pickcourse="${c.id}">${esc(subjectShort(c.subject))} ${esc(classNames(c))}</button>`).join("");
@@ -426,38 +578,56 @@ function renderOthers() {
   $("#myStudents").innerHTML = quick;
   const pickedCourse = other.kind === "student" && other.course ? course(other.course) : null;
   let extra = "";
-  if (pickedCourse) {
-    extra = `<div class="panel"><h2>${esc(pickedCourse.subject)} ${esc(classNames(pickedCourse))}: Schüler:innen</h2><div class="row">${membersOf(pickedCourse).map(s => `<button class="tool ${s.id === other.id ? "on" : ""}" data-pickstudent="${s.id}">${esc(s.name)}</button>`).join("")}</div></div>`;
-  }
+  if (pickedCourse) extra = `<div class="panel"><h2>${esc(courseName(pickedCourse))}: Schüler:innen</h2><div class="row">${membersOf(pickedCourse).map(s => `<button class="tool ${s.id === other.id ? "on" : ""}" data-pickstudent="${s.id}">${esc(s.name)}</button>`).join("")}</div></div>`;
   const name = opts.find(o => o.id === other.id)?.name || "";
-  $("#otherWrap").innerHTML = extra + weekBar() + `<h2>${esc(name)}</h2>` + renderWeek(itemsFor(other.kind, other.id), { clickable: false, showTeacher: other.kind !== "teacher", showClass: other.kind === "teacher" });
+  $("#otherWrap").innerHTML = extra + weekBar() + `<h2>${esc(name)}</h2><p class="hint">📖 = Eintrag im gemeinsamen Klassenbuch, zum Ansehen antippen.</p>` + renderWeek(itemsFor(other.kind, other.id), { clickable: false, showTeacher: other.kind !== "teacher", showClass: other.kind === "teacher" });
 }
 function renderTop() {
   const sel = $("#meSel");
   if (!plan) { sel.innerHTML = `<option>– keine Plandatei –</option>`; sel.disabled = true; return; }
   sel.disabled = false;
   sel.innerHTML = `<option value="">– bitte wählen –</option>` + [...plan.teachers].sort((a, b) => a.short.localeCompare(b.short, "de")).map(t => `<option value="${t.id}" ${t.id === me ? "selected" : ""}>${esc(t.short)} – ${esc(t.name)}</option>`).join("");
+  updateBadge();
 }
 function render() {
-  renderTop();
+  renderTop(); renderSync();
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
-  for (const t of ["me", "others", "stats", "data"]) $("#tab-" + t).hidden = t !== tab;
+  for (const t of ["me", "others", "stats", "conf", "data"]) $("#tab-" + t).hidden = t !== tab;
   if (tab === "me") renderMe();
   if (tab === "others") renderOthers();
   if (tab === "stats") renderStats();
+  if (tab === "conf") renderConf();
   if (tab === "data") renderData();
 }
 
 // ---------- Dokumentationsblatt ----------
-let cur = null; // { date, block, part, tool, mins, sel:Set }
+// Alle Eingaben gehen zuerst in einen Entwurf. Gespeichert wird erst nach der Zusammenfassung mit „Bestätigen“.
+let cur = null; // { date, block, keys, part, tool, mins, sel:Set, orig, draft }
 function openDoc(date, block) {
-  cur = { date, block, part: 0, tool: null, mins: 10, sel: new Set() };
+  const keys = block.items.map(it => keyOf(date, it));
+  const orig = {};
+  keys.forEach(k => { const d = getDoc(k); if (d) orig[k] = structuredClone(d); });
+  cur = { date, block, keys, part: 0, tool: null, mins: 10, sel: new Set(), orig, draft: structuredClone(orig) };
+  const saved = load(DRAFT_KEY, null);
+  if (saved && saved.k0 === keys[0] && saved.me === me) { cur.draft = saved.draft; setTimeout(() => toast("Nicht bestätigte Eingaben wiederhergestellt"), 200); }
   $("#doc").hidden = false;
   document.body.style.overflow = "hidden";
   renderDoc();
 }
-function closeDoc() { saveNow(); $("#doc").hidden = true; document.body.style.overflow = ""; cur = null; render(); }
-// Der aktuell bearbeitete Eintrag (Block oder einzelne Stunde)
+const draftChanged = () => !!cur && cur.keys.some(k => sig(cur.draft[k]) !== sig(cur.orig[k]));
+function closeDoc() { localStorage.removeItem(DRAFT_KEY); $("#doc").hidden = true; document.body.style.overflow = ""; cur = null; if ($("#dlg").open) $("#dlg").close(); render(); }
+function requestClose() { if (!draftChanged()) closeDoc(); else showSummary(); }
+function discard() { if (confirm("Alle Änderungen an dieser Stunde verwerfen?")) closeDoc(); }
+function commit() {
+  const now = Date.now(), by = myShort();
+  for (const k of cur.keys) {
+    const d = cur.draft[k], o = cur.orig[k];
+    if (sig(d) === sig(o)) continue;
+    if (o) { doku.history[k] = [{ at: now, doc: o }, ...(doku.history[k] || [])].slice(0, 5); }
+    doku.docs[k] = hasContent(d) ? Object.assign(structuredClone(d), { by, savedAt: now }) : { deleted: true, by, savedAt: now, date: cur.date, courseId: cur.block.c.id };
+  }
+  saveNow(); closeDoc(); toast(dir ? "Gespeichert, wird in den gemeinsamen Ordner geschrieben" : "Gespeichert"); scheduleSync(1500);
+}
 function curKeys() {
   const { k0, mode } = docState(cur.date, cur.block);
   if (mode === "split") return { key: keyOf(cur.date, cur.block.items[cur.part]), mode, units: 1 };
@@ -465,66 +635,65 @@ function curKeys() {
 }
 function curDoc(create = true) {
   const { key, mode, units } = curKeys();
-  let d = doku.docs[key];
-  if (!d && create) {
-    d = doku.docs[key] = emptyDoc();
-    const it = mode === "split" ? cur.block.items[cur.part] : cur.block.items[0];
-    Object.assign(d, { date: cur.date, courseId: it.c.id, from: fmt(it.from), to: fmt(mode === "split" ? it.to : cur.block.to), units, mode: mode === "single" ? undefined : mode });
-  }
-  if (d) { d.units = units; d.to = fmt(mode === "split" ? cur.block.items[cur.part].to : cur.block.to); if (mode !== "single") d.mode = mode; }
+  let d = cur.draft[key];
+  const it = mode === "split" ? cur.block.items[cur.part] : cur.block.items[0];
+  if (!d && create) d = cur.draft[key] = Object.assign(emptyDoc(), { date: cur.date, courseId: it.c.id, from: fmt(it.from) });
+  if (d) Object.assign(d, { units, to: fmt(mode === "split" ? it.to : cur.block.to), labels: mode === "split" ? [it.label] : cur.block.items.map(x => x.label) }, mode !== "single" ? { mode } : {});
   return d;
 }
 function setMode(mode) {
-  const b = cur.block, keys = b.items.map(it => keyOf(cur.date, it));
-  const first = doku.docs[keys[0]];
+  const b = cur.block, keys = cur.keys, first = cur.draft[keys[0]];
   if (mode === "split") {
-    // Inhalt der gemeinsamen Doku in jede Einzelstunde übernehmen, damit nichts verloren geht
     keys.forEach((k, i) => {
-      if (i === 0) { doku.docs[k] = Object.assign(first || emptyDoc(), { mode: "split", units: 1, to: fmt(b.items[0].to), date: cur.date, courseId: b.c.id, from: fmt(b.items[0].from) }); }
-      else if (!doku.docs[k]) doku.docs[k] = Object.assign(structuredClone(first || emptyDoc()), { mode: "split", units: 1, from: fmt(b.items[i].from), to: fmt(b.items[i].to) });
+      const it = b.items[i], base = i === 0 ? (first || emptyDoc()) : (cur.draft[k] || structuredClone(first || emptyDoc()));
+      // Fehlen nur in einzelnen Stunden: in die Einzelstunden übertragen
+      if (base.att) for (const [sid, a] of Object.entries(base.att)) if (a.st === "absent" && a.parts) { if (a.parts.includes(i)) delete a.parts; else delete base.att[sid]; }
+      cur.draft[k] = Object.assign(base, { mode: "split", units: 1, date: cur.date, courseId: b.c.id, from: fmt(it.from), to: fmt(it.to), labels: [it.label] });
     });
   } else {
-    const others = keys.slice(1).filter(k => hasContent(doku.docs[k]));
-    if (others.length && !confirm("Die Einträge der weiteren Stunde(n) werden verworfen; es bleibt der Eintrag der ersten Stunde. Fortfahren?")) return;
-    keys.slice(1).forEach(k => delete doku.docs[k]);
-    doku.docs[keys[0]] = Object.assign(first || emptyDoc(), { mode: "block", units: keys.length, to: fmt(b.to), date: cur.date, courseId: b.c.id, from: fmt(b.from) });
+    if (keys.slice(1).some(k => hasContent(cur.draft[k])) && !confirm("Die Einträge der weiteren Stunde(n) werden verworfen; es bleibt der Eintrag der ersten Stunde. Fortfahren?")) return;
+    keys.slice(1).forEach(k => delete cur.draft[k]);
+    cur.draft[keys[0]] = Object.assign(first || emptyDoc(), { mode: "block", units: keys.length, date: cur.date, courseId: b.c.id, from: fmt(b.from), to: fmt(b.to), labels: b.items.map(x => x.label) });
     cur.part = 0;
   }
-  saveDoku(); renderDoc();
+  changed(); renderDoc();
 }
-function lastTopics(c, beforeKey) {
-  return Object.entries(doku.docs).filter(([k, d]) => d.courseId === c.id && k < beforeKey && d.topic).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 1).map(([, d]) => d);
+function lastTopic(c, beforeKey) {
+  return allDocs().filter(([k, d]) => d.courseId === c.id && k < beforeKey && d.topic).sort((a, b) => b[0].localeCompare(a[0]))[0]?.[1];
 }
+const TOOLS = () => [
+  { id: "present", icon: "✓", label: "Anwesend", cls: "t-present" },
+  { id: "absent", icon: ATT.absent.icon, label: ATT.absent.label, cls: "t-absent" },
+  { id: "late", icon: ATT.late.icon, label: ATT.late.label, cls: "t-late" },
+  { id: "left", icon: ATT.left.icon, label: ATT.left.label, cls: "t-left" },
+  { id: "excused", icon: "📄", label: "Entschuldigt", cls: "" },
+  ...doku.tags.map(t => ({ id: "tag:" + t.id, icon: t.icon, label: t.label, cls: "" })),
+  { id: "detail", icon: "✎", label: "Einzeln bearbeiten", cls: "" }
+];
 function renderDoc() {
   const b = cur.block, c = b.c, { mode, key } = curKeys();
   const d = curDoc(false) || emptyDoc();
-  const dt = new Date(cur.date + "T12:00");
   const members = membersOf(c);
-  const prev = lastTopics(c, key)[0];
-  const tools = [
-    { id: "present", icon: "✓", label: "Anwesend", cls: "t-present" },
-    { id: "absent", icon: ATT.absent.icon, label: ATT.absent.label, cls: "t-absent" },
-    { id: "late", icon: ATT.late.icon, label: ATT.late.label, cls: "t-late" },
-    { id: "left", icon: ATT.left.icon, label: ATT.left.label, cls: "t-left" },
-    { id: "excused", icon: "📄", label: "Entschuldigt", cls: "" },
-    ...doku.tags.map(t => ({ id: "tag:" + t.id, icon: t.icon, label: t.label, cls: "" })),
-    { id: "note", icon: "✎", label: "Notiz", cls: "" }
-  ];
+  const prev = lastTopic(c, key);
+  const tools = TOOLS();
   const cnt = { absent: 0, late: 0, left: 0 };
   Object.values(d.att).forEach(a => cnt[a.st] = (cnt[a.st] || 0) + 1);
   const it = mode === "split" ? b.items[cur.part] : null;
+  const confs = findConflicts().filter(cf => cf.open && cf.courses.includes(c.id));
+  const n = b.items.length;
   $("#docSheet").innerHTML = `
   <div class="sheethead">
     <button class="ghost" data-act="closeDoc" aria-label="schließen">✕</button>
-    <div><h2>${esc(c.subject)} · ${esc(classNames(c))}</h2>
-      <div class="hint">${DAY_NAMES[b.day]}, ${deDate(cur.date)} · ${b.items.length > 1 ? `${b.items[0].label}.–${b.items[b.items.length - 1].label}.` : b.items[0].label + "."} Stunde (${fmt(b.from)}–${fmt(b.to)}) · Raum ${esc(room(b.items[0].roomId)?.name || "–")}</div></div>
+    <div style="${fachStil(farbeVon(c))};padding:4px 10px;border-radius:10px"><h2>${esc(courseName(c))}</h2>
+      <div class="hint" style="color:inherit;opacity:.85">${DAY_NAMES[b.day]}, ${deDate(cur.date)} · ${esc(stdLabel(b.items))} Stunde (${fmt(b.from)}–${fmt(b.to)}) · Raum ${esc(room(b.items[0].roomId)?.name || "–")}</div></div>
     <span class="spacer"></span>
-    <span id="savedNote" class="saved"></span>
-    <button class="primary" data-act="closeDoc">Fertig</button>
+    <span id="savedNote" class="hint">${draftChanged() ? "<span class='warn'>Entwurf, noch nicht gespeichert</span>" : ""}</span>
+    <button class="primary" data-act="finish">${draftChanged() ? "Prüfen und speichern" : "Schließen"}</button>
   </div>
   <div class="body">
-    ${b.items.length > 1 ? `<div class="panel"><div class="row"><b>${b.items.length === 2 ? "Doppelstunde" : b.items.length + " Stunden am Stück"}:</b>
-      <div class="seg"><button data-mode="block" class="${mode === "block" ? "on" : ""}">Eine Doku für ${b.items.length === 2 ? "beide" : "alle"} Stunden</button><button data-mode="split" class="${mode === "split" ? "on" : ""}">Jede Stunde einzeln</button></div>
+    ${confs.length ? `<div class="warnbox">⚠️ ${confs.map(cf => `<b>${esc(student(cf.sid)?.name)}</b> ist zur selben Zeit auch in ${esc(courseName(course(cf.courses.find(x => x !== c.id))))} eingetragen`).join("; ")}. <button data-act="gotoConf">Klären</button></div>` : ""}
+    ${n > 1 ? `<div class="panel"><div class="row"><b>${n === 2 ? "Doppelstunde" : n + " Stunden am Stück"}:</b>
+      <div class="seg"><button data-mode="block" class="${mode === "block" ? "on" : ""}">Eine Doku für ${n === 2 ? "beide" : "alle"} Stunden</button><button data-mode="split" class="${mode === "split" ? "on" : ""}">Jede Stunde einzeln</button></div>
       ${mode === "split" ? `<div class="seg">${b.items.map((x, i) => `<button data-part="${i}" class="${i === cur.part ? "on" : ""}">${x.label}. Stunde ${fmt(x.from)}</button>`).join("")}</div>` : ""}
     </div></div>` : ""}
     <div class="panel">
@@ -532,35 +701,41 @@ function renderDoc() {
       <div class="fields">
         <label class="wide">Thema / Inhalt<textarea id="fTopic" rows="2" placeholder="Was wurde gemacht?">${esc(d.topic)}</textarea></label>
         <label>Hausaufgaben<input type="text" id="fHw" value="${esc(d.homework)}" placeholder="z. B. AB S. 12 Nr. 3"></label>
-        <label>Eigene Notiz (nur für mich)<input type="text" id="fNote" value="${esc(d.note)}" placeholder="z. B. nächstes Mal Test zurückgeben"></label>
+        <label>Eigene Notiz<input type="text" id="fNote" value="${esc(d.note)}" placeholder="z. B. nächstes Mal Test zurückgeben"></label>
       </div>
       ${prev ? `<div class="quick"><span class="hint">Letztes Mal (${deDate(prev.date)}): ${esc(prev.topic)}</span><button data-act="copyPrev">Thema übernehmen</button>${prev.homework ? `<span class="hint">HA: ${esc(prev.homework)}</span>` : ""}</div>` : ""}
     </div>
     <div class="panel">
       <div class="row"><h2 style="margin:0">Anwesenheit und Auffälligkeiten</h2><span class="spacer"></span>
-        <button data-act="allPresent" class="${d.checked ? "" : "primary"}">${d.checked ? "✓ Anwesenheit erfasst" : "✓ Alle anderen anwesend"}</button>
+        <button data-act="allPresent" class="${d.checked ? "" : "primary"}">${d.checked ? "✓ Anwesenheit geprüft" : "✓ Alle anderen anwesend"}</button>
         <button data-act="members">Kursliste</button></div>
       <div class="tools" id="tools">${tools.map(t => `<button class="tool ${t.cls} ${cur.tool === t.id ? "on" : ""}" data-tool="${t.id}"><span class="ic">${t.icon}</span>${esc(t.label)}</button>`).join("")}</div>
       ${cur.tool === "late" || cur.tool === "left" ? `<div class="mins">Minuten: ${[5, 10, 15, 20, 30, 45].map(m => `<button data-mins="${m}" class="${cur.mins === m ? "on" : ""}">${m}</button>`).join("")}</div>` : ""}
-      <p class="helpline">${cur.tool ? `<b>${esc(tools.find(t => t.id === cur.tool)?.label)}</b> ist aktiv: Namen antippen oder mit dem Finger über mehrere Namen ziehen. Nochmal antippen nimmt es wieder weg.` : `Erst einen Knopf wählen und dann über die Namen wischen, oder erst Namen markieren (antippen oder darüber ziehen) und dann den Knopf drücken.`}</p>
+      <p class="helpline">${cur.tool ? `<b>${esc(tools.find(t => t.id === cur.tool)?.label)}</b> ist aktiv: Namen antippen oder mit dem Finger über mehrere Namen ziehen. Nochmal antippen nimmt es wieder weg.` : `Erst einen Knopf wählen und dann über die Namen wischen, oder erst Namen markieren (antippen oder darüber ziehen) und dann den Knopf drücken.`}${mode === "block" ? " Fehlt jemand nur in einer der Stunden: „Einzeln bearbeiten“." : ""}</p>
       <div class="matrix" id="matrix">${members.map(s => tileHtml(s, d)).join("") || `<div class="hint">Keine Schüler:innen in diesem Kurs. Über „Kursliste“ hinzufügen.</div>`}</div>
       <div class="counts"><span>Schüler:innen: <b>${members.length}</b></span><span>anwesend: <b>${members.length - (cnt.absent || 0)}</b></span><span>fehlen: <b>${cnt.absent || 0}</b></span><span>verspätet: <b>${cnt.late || 0}</b></span><span>früher weg: <b>${cnt.left || 0}</b></span></div>
     </div>
   </div>`;
 }
+function attText(a, d, long) {
+  if (!a) return "";
+  let t = long ? ATT[a.st].label : ATT[a.st].short;
+  if (a.st === "absent" && a.parts && d.labels && a.parts.length < (d.units || 1)) t += long ? ` (nur ${a.parts.map(i => d.labels[i] + ".").join(" und ")} Std.)` : ` ${a.parts.length}/${d.units}`;
+  if (a.min) t += long ? ` ${a.min} Min.` : ` ${a.min}′`;
+  if (a.exc) t += long ? ", entschuldigt" : " E";
+  return t;
+}
 function tileHtml(s, d) {
   const a = d.att[s.id], m = d.marks[s.id] || [], note = d.notes[s.id];
   const parts = s.name.trim().split(/\s+/);
   const first = parts.length > 1 ? parts.slice(0, -1).join(" ") : s.name, last = parts.length > 1 ? parts[parts.length - 1] : "";
-  const st = a ? `<span class="st">${ATT[a.st].short}${a.min ? " " + a.min + "′" : ""}${a.exc ? " E" : ""}</span>` : "";
   const badges = m.map(id => doku.tags.find(t => t.id === id)?.icon || "").join("") + (note ? "✎" : "");
-  return `<div class="tile ${a ? a.st : ""} ${cur.sel.has(s.id) ? "sel" : ""}" data-sid="${s.id}" title="${esc(s.name + (note ? "\nNotiz: " + note : ""))}">${st}<div class="nm">${esc(first)}</div><div class="ln">${esc(last)}</div><div class="badges">${badges}</div></div>`;
+  return `<div class="tile ${a ? a.st : ""} ${cur.sel.has(s.id) ? "sel" : ""}" data-sid="${s.id}" title="${esc(s.name + (note ? "\nNotiz: " + note : ""))}">${a ? `<span class="st">${esc(attText(a, d))}</span>` : ""}<div class="nm">${esc(first)}</div><div class="ln">${esc(last)}</div><div class="badges">${badges}</div></div>`;
 }
 function refreshTile(sid) {
-  const d = curDoc(false) || emptyDoc(), s = byId(plan.students, sid), el = document.querySelector(`.tile[data-sid="${sid}"]`);
+  const d = curDoc(false) || emptyDoc(), s = student(sid), el = document.querySelector(`.tile[data-sid="${sid}"]`);
   if (el && s) el.outerHTML = tileHtml(s, d);
 }
-// Prüft, ob ein Werkzeug bei einem Schüler schon gesetzt ist
 function has(d, tool, sid) {
   if (tool === "present") return !d.att[sid];
   if (tool === "absent" || tool === "late" || tool === "left") return d.att[sid]?.st === tool;
@@ -582,19 +757,21 @@ function apply(d, tool, sid, on) {
     if (!d.marks[sid].length) delete d.marks[sid];
   }
 }
-function changed() { const n = $("#savedNote"); if (n) n.textContent = "…"; saveDoku(); }
-function updateCounts() { renderDoc(); }
+function changed() {
+  store(DRAFT_KEY, { k0: cur.keys[0], me, draft: cur.draft });
+  const n = $("#savedNote"), f = document.querySelector("[data-act=finish]"), ch = draftChanged();
+  if (n) n.innerHTML = ch ? "<span class='warn'>Entwurf, noch nicht gespeichert</span>" : "";
+  if (f) f.textContent = ch ? "Prüfen und speichern" : "Schließen";
+}
 
 // Wischen über die Matrix: der erste Name entscheidet, ob gesetzt oder entfernt wird
 let paint = null;
-function tileAt(x, y) { const el = document.elementFromPoint(x, y); return el?.closest?.(".tile"); }
 function paintTile(el) {
   const sid = el.dataset.sid;
   if (paint.seen.has(sid)) return;
   paint.seen.add(sid);
   if (paint.mode === "select") { paint.on ? cur.sel.add(sid) : cur.sel.delete(sid); el.classList.toggle("sel", paint.on); return; }
-  const d = curDoc();
-  apply(d, paint.tool, sid, paint.on);
+  apply(curDoc(), paint.tool, sid, paint.on);
   refreshTile(sid); changed();
 }
 function onDown(e) {
@@ -602,24 +779,23 @@ function onDown(e) {
   if (!el || !cur) return;
   e.preventDefault();
   const sid = el.dataset.sid;
-  if (cur.tool === "note") { editNote(sid); return; }
+  if (cur.tool === "detail") { editStudent(curKeys().key, sid, renderDoc); return; }
   if (cur.tool) { const d = curDoc(false) || emptyDoc(); paint = { mode: "tool", tool: cur.tool, on: !has(d, cur.tool, sid), seen: new Set() }; }
   else paint = { mode: "select", on: !cur.sel.has(sid), seen: new Set() };
   paintTile(el);
 }
 function onMove(e) {
   if (!paint) return;
-  const el = tileAt(e.clientX, e.clientY);
+  const el = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".tile");
   if (el) paintTile(el);
 }
 function onUp() { if (!paint) return; const wasTool = paint.mode === "tool"; paint = null; if (wasTool) renderDoc(); }
-
 function toolClick(id) {
-  if (id === "note" && cur.sel.size === 1) { editNote([...cur.sel][0]); cur.sel.clear(); return; }
-  if (cur.sel.size && id !== "note") {
+  if (id === "detail" && cur.sel.size === 1) { const sid = [...cur.sel][0]; cur.sel.clear(); editStudent(curKeys().key, sid, renderDoc); return; }
+  if (cur.sel.size && id !== "detail") {
     const d = curDoc(), ids = [...cur.sel];
     const on = !ids.every(sid => has(d, id, sid));
-    if ((id === "late" || id === "left") && on) { cur.pending = { id, ids }; cur.tool = id; renderDoc(); askMinutes(id, ids); return; }
+    if ((id === "late" || id === "left") && on) { askMinutes(id, ids); return; }
     ids.forEach(sid => apply(d, id, sid, on));
     cur.sel.clear(); changed(); renderDoc(); return;
   }
@@ -629,57 +805,184 @@ function toolClick(id) {
 function askMinutes(id, ids) {
   const dlg = $("#dlg");
   dlg.innerHTML = `<h2>${ATT[id].label}: wie viele Minuten?</h2><div class="mins" style="flex-wrap:wrap">${[5, 10, 15, 20, 30, 45].map(m => `<button data-m="${m}">${m}</button>`).join("")}</div>
-    <div class="row" style="margin-top:10px"><input type="number" id="mIn" min="1" max="240" placeholder="andere" style="width:100px"><button class="primary" data-m="x">OK</button><button data-m="0">ohne Angabe</button></div>`;
+    <div class="row" style="margin-top:10px"><input type="number" id="mIn" min="1" max="400" placeholder="andere" style="width:100px"><button class="primary" data-m="x">OK</button><button data-m="0">ohne Angabe</button></div>`;
   dlg.onclick = e => {
     const v = e.target.dataset.m;
     if (v === undefined) return;
     cur.mins = v === "x" ? Math.max(1, +$("#mIn").value || 10) : +v;
     const d = curDoc();
     ids.forEach(sid => apply(d, id, sid, true));
-    cur.sel.clear(); cur.tool = null; dlg.close(); changed(); renderDoc();
+    cur.sel.clear(); dlg.close(); changed(); renderDoc();
   };
   dlg.showModal();
 }
-function editNote(sid) {
-  const d = curDoc(), s = byId(plan.students, sid), dlg = $("#dlg");
-  dlg.innerHTML = `<h2>Notiz zu ${esc(s.name)}</h2><textarea id="nIn" rows="3" placeholder="z. B. Streit mit …, Eltern informieren">${esc(d.notes[sid] || "")}</textarea>
-    ${d.att[sid] && d.att[sid].st !== "absent" ? `<label class="row" style="margin-top:8px">Minuten <input type="number" id="nMin" value="${d.att[sid].min || ""}" style="width:90px"></label>` : ""}
-    <div class="row" style="margin-top:10px"><button class="primary" data-n="ok">Speichern</button><button data-n="del">Notiz löschen</button><button data-n="x">Abbrechen</button></div>`;
+// Ein Kind einzeln bearbeiten: Status, Minuten, Stunden einer Doppelstunde, Entschuldigt, Auffälligkeiten, Notiz
+function editStudent(key, sid, back) {
+  const d = cur.draft[key] || (curKeys().key === key ? curDoc() : null);
+  if (!d) return;
+  const s = student(sid), dlg = $("#dlg");
+  const a = d.att[sid];
+  const st = { st: a?.st || "", min: a?.min || "", exc: !!a?.exc, parts: a?.parts ? [...a.parts] : null, marks: new Set(d.marks[sid] || []), note: d.notes[sid] || "" };
+  const labels = d.labels || [];
+  const draw = () => {
+    dlg.innerHTML = `<h2>${esc(s?.name || "?")}</h2>
+      <div class="seg" style="flex-wrap:wrap">${[["", "Anwesend"], ["absent", "Fehlt"], ["late", "Verspätet"], ["left", "Früher gegangen"]].map(([v, l]) => `<button data-st="${v}" class="${st.st === v ? "on" : ""}">${l}</button>`).join("")}</div>
+      ${st.st === "absent" && labels.length > 1 ? `<div class="row" style="margin-top:8px"><span class="hint">Gefehlt in:</span>${labels.map((l, i) => `<label class="row" style="gap:4px"><input type="checkbox" data-part="${i}" ${!st.parts || st.parts.includes(i) ? "checked" : ""}> ${esc(l)}. Std.</label>`).join("")}</div>` : ""}
+      ${st.st === "late" || st.st === "left" ? `<label class="row" style="margin-top:8px">Minuten <input type="number" id="eMin" value="${st.min}" style="width:90px"></label>` : ""}
+      ${st.st ? `<label class="row" style="margin-top:8px"><input type="checkbox" id="eExc" ${st.exc ? "checked" : ""}> entschuldigt</label>` : ""}
+      <div class="tools">${doku.tags.map(t => `<button class="tool ${st.marks.has(t.id) ? "on" : ""}" data-tag="${t.id}"><span class="ic">${t.icon}</span>${esc(t.label)}</button>`).join("")}</div>
+      <label class="hint">Notiz<textarea id="eNote" rows="2" placeholder="z. B. Eltern informieren">${esc(st.note)}</textarea></label>
+      <div class="row" style="margin-top:10px"><button class="primary" data-e="ok">Übernehmen</button><button data-e="x">Abbrechen</button></div>`;
+  };
+  const grab = () => {
+    if ($("#eMin")) st.min = +$("#eMin").value || 0;
+    if ($("#eExc")) st.exc = $("#eExc").checked;
+    if ($("#eNote")) st.note = $("#eNote").value;
+    const boxes = [...dlg.querySelectorAll("[data-part]")];
+    if (boxes.length) { const p = boxes.map((b, i) => b.checked ? i : -1).filter(i => i >= 0); st.parts = p.length === boxes.length ? null : p; }
+  };
+  draw();
   dlg.onclick = e => {
-    const v = e.target.dataset.n; if (!v) return;
-    if (v === "ok") { const t = $("#nIn").value.trim(); t ? d.notes[sid] = t : delete d.notes[sid]; if ($("#nMin")) d.att[sid].min = +$("#nMin").value || 0; }
-    if (v === "del") delete d.notes[sid];
-    dlg.close(); changed(); renderDoc();
+    const t = e.target.closest("button"); if (!t) return;
+    grab();
+    if (t.dataset.st !== undefined) { st.st = t.dataset.st; if (!st.st) { st.exc = false; st.parts = null; } draw(); return; }
+    if (t.dataset.tag) { st.marks.has(t.dataset.tag) ? st.marks.delete(t.dataset.tag) : st.marks.add(t.dataset.tag); draw(); return; }
+    if (t.dataset.e === "ok") {
+      if (st.st === "absent" && st.parts && !st.parts.length) st.st = "";
+      if (st.st) d.att[sid] = Object.assign({ st: st.st, min: st.st === "absent" ? 0 : st.min, exc: st.exc }, st.st === "absent" && st.parts ? { parts: st.parts } : {});
+      else delete d.att[sid];
+      st.marks.size ? d.marks[sid] = [...st.marks] : delete d.marks[sid];
+      st.note.trim() ? d.notes[sid] = st.note.trim() : delete d.notes[sid];
+      changed();
+    }
+    if (t.dataset.e) { dlg.close(); back(); }
   };
-  dlg.showModal();
-  setTimeout(() => $("#nIn").focus(), 50);
+  if (!dlg.open) dlg.showModal();
 }
+
+// ---------- Zusammenfassung vor dem Speichern ----------
+function summaryHtml(keys, docs, orig, editable) {
+  let html = "";
+  for (const k of keys) {
+    const d = docs[k], o = orig?.[k];
+    if (!hasContent(d) && !hasContent(o)) continue;
+    const head = `${d?.labels?.length ? (d.labels.length > 1 ? `${d.labels[0]}.–${d.labels[d.labels.length - 1]}.` : d.labels[0] + ".") + " Stunde " : ""}${d?.from || o?.from || ""}–${d?.to || o?.to || ""}`;
+    if (!hasContent(d)) { html += `<div class="sum"><h3>${esc(head)} <span class="chg del">wird gelöscht</span></h3></div>`; continue; }
+    const row = (field, label, val, warn) => `<div class="it ${editable ? "click" : ""}" ${editable ? `data-sumfield="${field}" data-key="${esc(k)}"` : ""}><span class="k">${label}</span><span class="v ${warn ? "warn" : ""}">${val}</span>${editable ? `<span class="edit">ändern</span>` : ""}</div>`;
+    const mark = (a, b) => orig && a !== b ? `<span class="chg">${b ? "geändert" : "neu"}</span>` : "";
+    html += `<div class="sum"><h3>${esc(head)}</h3>`;
+    html += row("topic", "Thema", (esc(d.topic) || "kein Thema eingetragen") + mark(d.topic, o?.topic), !d.topic);
+    if (d.homework || o?.homework) html += row("homework", "Hausaufgaben", (esc(d.homework) || "–") + mark(d.homework, o?.homework));
+    if (d.note || o?.note) html += row("note", "Eigene Notiz", (esc(d.note) || "–") + mark(d.note, o?.note));
+    html += row("checked", "Anwesenheit", d.checked ? "geprüft" : "nicht als geprüft markiert", !d.checked);
+    const ids = new Set([...Object.keys(d.att), ...Object.keys(d.marks), ...Object.keys(d.notes), ...Object.keys(o?.att || {}), ...Object.keys(o?.marks || {}), ...Object.keys(o?.notes || {})]);
+    const list = [...ids].map(student).filter(Boolean).sort(byName);
+    const desc = (x, sid) => !x ? "" : [attText(x.att[sid], x, true), ...(x.marks[sid] || []).map(t => { const g = doku.tags.find(y => y.id === t); return g ? g.icon + " " + g.label : t; }), x.notes[sid] ? "„" + x.notes[sid] + "“" : ""].filter(Boolean).join(" · ");
+    if (!list.length) html += `<div class="it"><span class="k">Schüler:innen</span><span class="v">alle anwesend, keine Auffälligkeiten</span></div>`;
+    for (const s of list) {
+      const now = desc(d, s.id), before = desc(o, s.id);
+      const chg = !orig || now === before ? "" : !now ? `<span class="chg del">entfernt (war: ${esc(before)})</span>` : before ? `<span class="chg">geändert, vorher: ${esc(before)}</span>` : `<span class="chg">neu</span>`;
+      html += `<div class="it ${editable ? "click" : ""}" ${editable ? `data-sumstudent="${s.id}" data-key="${esc(k)}"` : ""}><span class="k">${esc(s.name)}</span><span class="v">${esc(now) || "anwesend"} ${chg}</span>${editable ? `<span class="edit">ändern</span>` : ""}</div>`;
+    }
+    html += `</div>`;
+  }
+  return html || `<p class="hint">Keine Einträge.</p>`;
+}
+function showSummary() {
+  const dlg = $("#dlg");
+  dlg.style.maxWidth = "680px";
+  dlg.innerHTML = `<h2>Bitte prüfen</h2><p class="hint">${esc(courseName(cur.block.c))}, ${DAY_NAMES[cur.block.day]} ${deDate(cur.date)}. Stimmt alles? Ein Klick auf einen Eintrag ändert ihn. Erst mit „Bestätigen“ wird gespeichert.</p>
+    ${summaryHtml(cur.keys, cur.draft, cur.orig, true)}
+    <div class="row" style="margin-top:12px"><button class="primary" data-s="ok">✓ Bestätigen und speichern</button><button data-s="back">Weiter bearbeiten</button><button data-s="drop">Änderungen verwerfen</button></div>`;
+  dlg.onclick = e => {
+    const t = e.target.closest("[data-s],[data-sumstudent],[data-sumfield]"); if (!t) return;
+    if (t.dataset.sumstudent) { editStudent(t.dataset.key, t.dataset.sumstudent, showSummary); return; }
+    if (t.dataset.sumfield) {
+      dlg.close(); dlg.style.maxWidth = "";
+      const i = cur.keys.indexOf(t.dataset.key); if (cur.draft[cur.keys[0]]?.mode === "split" && i >= 0) cur.part = i;
+      renderDoc();
+      const el = { topic: "#fTopic", homework: "#fHw", note: "#fNote", checked: "[data-act=allPresent]" }[t.dataset.sumfield];
+      setTimeout(() => { $(el)?.focus(); $(el)?.scrollIntoView({ block: "center" }); }, 50);
+      return;
+    }
+    dlg.close(); dlg.style.maxWidth = "";
+    if (t.dataset.s === "ok") commit();
+    if (t.dataset.s === "drop") discard();
+  };
+  if (!dlg.open) dlg.showModal();
+}
+function showReadonly(k) {
+  const d = getDoc(k); if (!d) return;
+  const c = course(d.courseId), dlg = $("#dlg"), t = teacherByShort(d.by);
+  dlg.style.maxWidth = "680px";
+  dlg.innerHTML = `<h2>${esc(courseName(c))} · ${deDate(d.date)}</h2><p class="hint">Eingetragen von ${esc(t ? t.name : d.by || "?")}${d.savedAt ? ", " + deTime(d.savedAt) : ""}. Nur ansehen.</p>${summaryHtml([k], { [k]: d }, null, false)}<div class="row"><button class="primary" data-x>Schließen</button></div>`;
+  dlg.onclick = e => { if (e.target.closest("[data-x]")) { dlg.close(); dlg.style.maxWidth = ""; } };
+  dlg.showModal();
+}
+
+// ---------- Kursliste ----------
 function editMembers(c) {
-  const dlg = $("#dlg"), inList = new Set(membersOf(c).map(s => s.id));
-  const classIds = c.classIds;
-  const pool = [...plan.students].filter(s => classIds.includes(s.classId) || inList.has(s.id)).sort((a, b) => sortName(a).localeCompare(sortName(b), "de"));
+  if (c.teacherId !== me) { toast("Die Kursliste kann nur die Lehrkraft des Kurses ändern."); return; }
+  const dlg = $("#dlg"), inList = new Set(rawMembers(c).map(s => s.id));
+  const pool = plan.students.filter(s => c.classIds.includes(s.classId) || inList.has(s.id)).sort(byName);
   dlg.style.maxWidth = "760px";
-  dlg.innerHTML = `<h2>Kursliste ${esc(c.subject)} ${esc(classNames(c))}</h2><p class="hint">Für Kurse, in denen nicht die ganze Klasse sitzt (WPU, Teilungsgruppen). Gilt nur für diesen Browser.</p>
-    <div class="row"><button data-m="all">alle</button><button data-m="none">keine</button><input type="search" id="memAdd" placeholder="weitere Schüler:in suchen" list="memList"><datalist id="memList">${plan.students.filter(s => !classIds.includes(s.classId)).map(s => `<option value="${esc(s.name)} (${esc(klass(s.classId)?.name || "")})">`).join("")}</datalist><button data-m="add">hinzufügen</button></div>
+  dlg.innerHTML = `<h2>Kursliste ${esc(courseName(c))}</h2><p class="hint">Für Kurse, in denen nicht die ganze Klasse sitzt (WPU, Teilungsgruppen). Die Liste gilt für alle, die das gemeinsame Klassenbuch nutzen.</p>
+    <div class="row"><button data-m="all">alle</button><button data-m="none">keine</button><input type="search" id="memAdd" placeholder="weitere Schüler:in suchen" list="memList"><datalist id="memList">${plan.students.filter(s => !c.classIds.includes(s.classId)).map(s => `<option value="${esc(s.name)} (${esc(klass(s.classId)?.name || "")})">`).join("")}</datalist><button data-m="add">hinzufügen</button></div>
     <div class="membergrid">${pool.map(s => `<label><input type="checkbox" value="${s.id}" ${inList.has(s.id) ? "checked" : ""}> ${esc(s.name)} <span class="hint">${esc(klass(s.classId)?.name || "")}</span></label>`).join("")}</div>
     <div class="row"><button class="primary" data-m="ok">Übernehmen</button><button data-m="reset">Wie Planung</button><button data-m="x">Abbrechen</button></div>`;
+  const setList = ids => { doku.members[c.id] = { ids, by: myShort(), savedAt: Date.now() }; saveNow(); scheduleSync(1500); };
   dlg.onclick = e => {
     const v = e.target.dataset.m; if (!v) return;
     const boxes = [...dlg.querySelectorAll(".membergrid input")];
     if (v === "all" || v === "none") { boxes.forEach(b => b.checked = v === "all"); return; }
     if (v === "add") {
       const val = $("#memAdd").value, s = plan.students.find(s => `${s.name} (${klass(s.classId)?.name || ""})` === val);
-      if (s) { doku.members[c.id] = [...new Set([...boxes.filter(b => b.checked).map(b => b.value), s.id])]; saveDoku(); editMembers(c); }
+      if (s) { setList([...new Set([...boxes.filter(b => b.checked).map(b => b.value), s.id])]); editMembers(c); }
       return;
     }
-    if (v === "ok") { doku.members[c.id] = boxes.filter(b => b.checked).map(b => b.value); saveDoku(); }
-    if (v === "reset") { delete doku.members[c.id]; saveDoku(); }
+    if (v === "ok") setList(boxes.filter(b => b.checked).map(b => b.value));
+    if (v === "reset") setList(null);
     dlg.close(); dlg.style.maxWidth = "";
-    if (window.__docOpen()) renderDoc(); else render();
+    if (cur) renderDoc(); else render();
   };
   if (!dlg.open) dlg.showModal();
 }
-window.__docOpen = () => !!cur;
+
+// ---------- Konflikte ----------
+function renderConf() {
+  if (!plan) { $("#confWrap").innerHTML = `<div class="panel">Noch keine Plandatei geladen.</div>`; return; }
+  const all = findConflicts(), mine = all.filter(involvesMe), rest = all.filter(c => !involvesMe(c));
+  const item = cf => {
+    const s = student(cf.sid), [a, b] = cf.courses.map(course), canAct = involvesMe(cf), r = cf.res;
+    const who = r ? `${teacherByShort(r.by)?.name || r.by}, ${deTime(r.savedAt)}` : "";
+    const state = !r || cf.open ? `<b class="warn">offen</b>` : r.choice ? `✓ gehört zu <b>${esc(courseName(course(r.choice)))}</b>${r.text ? ` („${esc(r.text)}“)` : ""} <span class="hint">(${esc(who)})</span>` : `✓ Erklärung: „${esc(r.text)}“ <span class="hint">(${esc(who)})</span>`;
+    return `<div class="conf ${cf.open ? "open" : ""}"><div><b>${esc(s?.name || "?")}</b> (${esc(klass(s?.classId)?.name || "")}) sitzt laut Kurslisten gleichzeitig in <b>${esc(courseName(a))}</b> (${esc(teacher(a?.teacherId)?.short || "")}) und <b>${esc(courseName(b))}</b> (${esc(teacher(b?.teacherId)?.short || "")}): ${esc(cf.times.join(", "))}.</div>
+      <div style="margin:4px 0">${state}</div>
+      ${canAct ? `<div class="row"><span class="hint">Lösung:</span><button data-res="${esc(cf.id)}" data-choice="${a.id}">Gehört zu ${esc(courseName(a))}</button><button data-res="${esc(cf.id)}" data-choice="${b.id}">Gehört zu ${esc(courseName(b))}</button><button data-res="${esc(cf.id)}" data-choice="">Erklärung ergänzen</button>${r && !cf.open ? `<button data-res="${esc(cf.id)}" data-choice="-">wieder öffnen</button>` : ""}</div>` : ""}</div>`;
+  };
+  const missing = bandCoursesWithoutList().filter(c => c.teacherId === me);
+  $("#confWrap").innerHTML = (missing.length ? `<div class="warnbox">Ihre Kurse in Schienen ohne eigene Kursliste: ${missing.map(c => `<button data-memberscourse="${c.id}">${esc(courseName(c))}</button>`).join(" ")} Bitte eintragen, wer wirklich im Kurs sitzt; sonst stehen alle Kinder der Klassen in der Liste.</div>` : "")
+    + `<div class="panel"><h2>Meine Kurse (${mine.filter(c => c.open).length} offen)</h2>${mine.map(item).join("") || `<div class="okbox">Keine Konflikte in Ihren Kursen.</div>`}</div>`
+    + (rest.length ? `<div class="panel"><h2>Andere Kurse</h2><p class="hint">Diese können nur die beteiligten Lehrkräfte klären.</p>${rest.map(item).join("")}</div>` : "");
+}
+function resolveConflict(id, choice) {
+  const cf = findConflicts().find(c => c.id === id); if (!cf) return;
+  const set = (o) => { doku.res[id] = Object.assign({ sid: cf.sid, courses: cf.courses, by: myShort(), savedAt: Date.now() }, o); saveNow(); scheduleSync(1500); render(); };
+  if (choice === "-") return set({ choice: "", text: "" });
+  const dlg = $("#dlg"), s = student(cf.sid);
+  dlg.innerHTML = `<h2>${choice ? `${esc(s.name)} verbindlich ${esc(courseName(course(choice)))} zuordnen?` : `Erklärung zu ${esc(s.name)}`}</h2>
+    <p class="hint">${choice ? `Im anderen Kurs erscheint ${esc(s.name)} dann nicht mehr in der Liste. Die Entscheidung wird mit Ihrem Namen festgehalten und ist für alle sichtbar.` : `Beide Kurse behalten das Kind, z. B. „wechselt 14-täglich“ oder „Förderunterricht statt Mathe“.`}</p>
+    <textarea id="resText" rows="2" placeholder="${choice ? "Begründung (freiwillig)" : "Erklärung"}"></textarea>
+    <div class="row" style="margin-top:10px"><button class="primary" data-r="ok">Bestätigen</button><button data-r="x">Abbrechen</button></div>`;
+  dlg.onclick = e => {
+    const v = e.target.dataset.r; if (!v) return;
+    const text = $("#resText").value.trim();
+    if (v === "ok" && !choice && !text) { toast("Bitte eine Erklärung eintragen."); return; }
+    dlg.close();
+    if (v === "ok") set({ choice, text });
+  };
+  dlg.showModal();
+}
 
 // ---------- Auswertung ----------
 function myCourses() {
@@ -687,15 +990,19 @@ function myCourses() {
   return [...new Map(itemsFor("teacher", me).filter(i => i.kind === "lesson").map(i => [i.c.id, i.c])).values()]
     .sort((a, b) => (classNames(a) + a.subject).localeCompare(classNames(b) + b.subject, "de", { numeric: true }));
 }
-let statCourse = "";
-function statRows(c) {
+let statSel = "";
+function statRows(sel) {
   const range = $("#statRange").value, since = range === "all" ? "" : iso(addDays(new Date(), -range));
-  const docs = Object.values(doku.docs).filter(d => d.courseId === c.id && (!since || d.date >= since)).sort((a, b) => (a.date + a.from).localeCompare(b.date + b.from));
-  const rows = membersOf(c).map(s => {
+  const isClass = sel.startsWith("class:"), id = sel.slice(sel.indexOf(":") + 1);
+  const inScope = d => isClass ? course(d.courseId)?.classIds.includes(id) : d.courseId === id;
+  const docs = allDocs().map(([, d]) => d).filter(d => inScope(d) && (!since || d.date >= since)).sort((a, b) => (a.date + a.from).localeCompare(b.date + b.from));
+  const people = isClass ? plan.students.filter(s => s.classId === id).sort(byName) : membersOf(course(id));
+  const rows = people.map(s => {
     const r = { s, absent: 0, absentExc: 0, late: 0, lateMin: 0, left: 0, tags: {}, entries: [] };
     for (const d of docs) {
       const a = d.att?.[s.id], m = d.marks?.[s.id] || [], n = d.notes?.[s.id];
-      if (a?.st === "absent") { r.absent += d.units || 1; if (a.exc) r.absentExc += d.units || 1; }
+      const u = absentUnits(d, a);
+      r.absent += u; if (a?.exc) r.absentExc += u;
       if (a?.st === "late") { r.late++; r.lateMin += a.min || 0; }
       if (a?.st === "left") r.left++;
       m.forEach(t => r.tags[t] = (r.tags[t] || 0) + 1);
@@ -703,43 +1010,160 @@ function statRows(c) {
     }
     return r;
   });
-  return { docs, rows };
+  return { docs, rows, isClass };
 }
 function renderStats() {
   const list = myCourses();
-  if (!list.length) { $("#statWrap").innerHTML = `<div class="panel">Keine eigenen Kurse (Plandatei laden und oben rechts auswählen, wer Sie sind).</div>`; $("#statCourse").innerHTML = ""; return; }
-  if (!list.some(c => c.id === statCourse)) statCourse = list[0].id;
-  $("#statCourse").innerHTML = list.map(c => `<option value="${c.id}" ${c.id === statCourse ? "selected" : ""}>${esc(c.subject)} ${esc(classNames(c))}</option>`).join("");
-  const c = course(statCourse), { docs, rows } = statRows(c);
+  if (!plan) { $("#statWrap").innerHTML = `<div class="panel">Noch keine Plandatei geladen.</div>`; return; }
+  const classes = [...plan.classes].sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
+  const valid = [...list.map(c => "course:" + c.id), ...classes.map(k => "class:" + k.id)];
+  if (!valid.includes(statSel)) statSel = valid[0] || "";
+  $("#statCourse").innerHTML = `<optgroup label="Meine Kurse">${list.map(c => `<option value="course:${c.id}">${esc(courseName(c))}</option>`).join("")}</optgroup>
+    <optgroup label="Klassen, alle Fächer (gemeinsames Klassenbuch)">${classes.map(k => `<option value="class:${k.id}">Klasse ${esc(k.name)}</option>`).join("")}</optgroup>`;
+  $("#statCourse").value = statSel;
+  if (!statSel) { $("#statWrap").innerHTML = ""; return; }
+  const { docs, rows, isClass } = statRows(statSel);
+  $("#statMembers").hidden = isClass;
+  const title = isClass ? "Klasse " + klass(statSel.slice(6))?.name : courseName(course(statSel.slice(7)));
   const units = docs.reduce((n, d) => n + (d.units || 1), 0);
+  const subj = d => isClass ? `<td>${esc(subjectShort(course(d.courseId)?.subject || ""))}</td>` : "";
   $("#statWrap").innerHTML = `
-  <div class="panel"><h2>Fehlzeiten und Auffälligkeiten · ${esc(c.subject)} ${esc(classNames(c))}</h2>
-  <p class="hint">${docs.length} dokumentierte Einträge, ${units} Unterrichtsstunden.</p>
+  <div class="panel"><h2>Fehlzeiten und Auffälligkeiten · ${esc(title)}</h2>
+  <p class="hint">${docs.length} dokumentierte Einträge, ${units} Unterrichtsstunden${isClass ? ", aus allen Fächern" : ""}.</p>
   <div style="overflow:auto"><table class="list"><tr><th>Name</th><th class="n">Fehlstd.</th><th class="n">davon entsch.</th><th class="n">Verspätet</th><th class="n">Früher weg</th>${doku.tags.map(t => `<th class="n" title="${esc(t.label)}">${t.icon}</th>`).join("")}</tr>
   ${rows.map((r, i) => `<tr class="click" data-row="${i}"><td>${esc(r.s.name)}</td><td class="n">${r.absent || ""}</td><td class="n">${r.absentExc || ""}</td><td class="n">${r.late ? `${r.late}× (${r.lateMin}′)` : ""}</td><td class="n">${r.left || ""}</td>${doku.tags.map(t => `<td class="n">${r.tags[t.id] || ""}</td>`).join("")}</tr>
-     <tr hidden data-detail="${i}"><td colspan="${5 + doku.tags.length}">${r.entries.map(e => `<div>${deDate(e.d.date)} ${e.d.from}: ${e.a ? `<span class="pill ${e.a.st === "absent" ? "abs" : e.a.st}">${ATT[e.a.st].label}${e.a.min ? " " + e.a.min + " Min." : ""}${e.a.exc ? ", entschuldigt" : ""}</span>` : ""}${e.m.map(t => `<span class="pill">${doku.tags.find(x => x.id === t)?.icon || ""} ${esc(doku.tags.find(x => x.id === t)?.label || t)}</span>`).join("")}${e.n ? ` <i>${esc(e.n)}</i>` : ""}</div>`).join("") || `<span class="hint">keine Einträge</span>`}</td></tr>`).join("")}
+     <tr hidden data-detail="${i}"><td colspan="${5 + doku.tags.length}">${r.entries.map(e => `<div>${deDate(e.d.date)} ${e.d.from}${isClass ? " " + esc(subjectShort(course(e.d.courseId)?.subject || "")) : ""}: ${e.a ? `<span class="pill ${e.a.st === "absent" ? "abs" : e.a.st}">${esc(attText(e.a, e.d, true))}</span>` : ""}${e.m.map(t => `<span class="pill">${doku.tags.find(x => x.id === t)?.icon || ""} ${esc(doku.tags.find(x => x.id === t)?.label || t)}</span>`).join("")}${e.n ? ` <i>${esc(e.n)}</i>` : ""} <span class="hint">(${esc(e.d.by || "")})</span></div>`).join("") || `<span class="hint">keine Einträge</span>`}</td></tr>`).join("")}
   </table></div></div>
-  <div class="panel"><h2>Kursheft (Themen)</h2>
-  <table class="list"><tr><th>Datum</th><th>Zeit</th><th>Std.</th><th>Thema / Inhalt</th><th>Hausaufgaben</th><th class="n">fehlend</th></tr>
-  ${[...docs].reverse().map(d => `<tr><td>${deDate(d.date)}</td><td>${d.from}–${d.to}</td><td>${d.units || 1}</td><td>${esc(d.topic) || `<span class="hint">–</span>`}</td><td>${esc(d.homework)}</td><td class="n">${Object.values(d.att || {}).filter(a => a.st === "absent").length || ""}</td></tr>`).join("") || `<tr><td colspan="6" class="hint">Noch nichts dokumentiert.</td></tr>`}
+  <div class="panel"><h2>${isClass ? "Klassenbuch (Themen aller Fächer)" : "Kursheft (Themen)"}</h2>
+  <table class="list"><tr><th>Datum</th><th>Zeit</th>${isClass ? "<th>Fach</th>" : ""}<th>Std.</th><th>Thema / Inhalt</th><th>Hausaufgaben</th><th class="n">fehlend</th><th>von</th></tr>
+  ${[...docs].reverse().map(d => `<tr><td>${deDate(d.date)}</td><td>${d.from}–${d.to}</td>${subj(d)}<td>${d.units || 1}</td><td>${esc(d.topic) || `<span class="hint">–</span>`}</td><td>${esc(d.homework)}</td><td class="n">${Object.values(d.att || {}).filter(a => a.st === "absent").length || ""}</td><td>${esc(d.by || "")}</td></tr>`).join("") || `<tr><td colspan="8" class="hint">Noch nichts dokumentiert.</td></tr>`}
   </table></div>`;
 }
 function statCsv() {
-  const c = course(statCourse); if (!c) return;
-  const { docs, rows } = statRows(c);
+  if (!statSel) return;
+  const { docs, rows, isClass } = statRows(statSel);
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const lines = [["Name", "Fehlstunden", "davon entschuldigt", "Verspätungen", "Verspätung Minuten", "Früher gegangen", ...doku.tags.map(t => t.label)].map(q).join(";")];
   rows.forEach(r => lines.push([r.s.name, r.absent, r.absentExc, r.late, r.lateMin, r.left, ...doku.tags.map(t => r.tags[t.id] || 0)].map(q).join(";")));
-  lines.push("", ["Datum", "von", "bis", "Stunden", "Thema", "Hausaufgaben", "fehlend"].map(q).join(";"));
-  docs.forEach(d => lines.push([deDate(d.date), d.from, d.to, d.units || 1, d.topic, d.homework, Object.entries(d.att || {}).filter(([, a]) => a.st === "absent").map(([id]) => byId(plan.students, id)?.name).join(", ")].map(q).join(";")));
-  download(`auswertung-${c.subject}-${classNames(c)}-${iso(new Date())}.csv`.replace(/[\/\\ ]/g, "_"), "﻿" + lines.join("\r\n"), "text/csv");
+  lines.push("", ["Datum", "von", "bis", "Fach", "Stunden", "Thema", "Hausaufgaben", "fehlend", "eingetragen von"].map(q).join(";"));
+  docs.forEach(d => lines.push([deDate(d.date), d.from, d.to, course(d.courseId)?.subject, d.units || 1, d.topic, d.homework, Object.entries(d.att || {}).filter(([, a]) => a.st === "absent").map(([id]) => student(id)?.name).join(", "), d.by].map(q).join(";")));
+  const name = isClass ? "klasse-" + klass(statSel.slice(6))?.name : courseName(course(statSel.slice(7)));
+  download(`auswertung-${name}-${iso(new Date())}.csv`.replace(/[\/\\ ]/g, "_"), "﻿" + lines.join("\r\n"), "text/csv");
+}
+
+// ---------- Gemeinsamer Ordner (IServ) ----------
+// Jede Lehrkraft schreibt nur klassenbuch/KÜRZEL.json und liest alle anderen Dateien.
+const IDB = {
+  db: null,
+  open() { return this.db ||= new Promise((ok, bad) => { const r = indexedDB.open("unterricht", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); }); },
+  async get(k) { const db = await this.open(); return new Promise(ok => { const r = db.transaction("kv").objectStore("kv").get(k); r.onsuccess = () => ok(r.result); r.onerror = () => ok(undefined); }); },
+  async set(k, v) { const db = await this.open(); return new Promise(ok => { const t = db.transaction("kv", "readwrite"); t.objectStore("kv").put(v, k); t.oncomplete = ok; t.onerror = ok; }); }
+};
+let dir = null, syncBusy = false, syncTimer = null, syncInterval = null;
+let sync = { state: "off", at: null, msg: "", files: [] };
+const canFolder = "showDirectoryPicker" in window;
+const fileOf = s => s.replace(/[^\wÄÖÜäöüß-]/g, "_") + ".json";
+function renderSync() {
+  const el = $("#syncState"); if (!el) return;
+  if (!canFolder && !dir) { el.innerHTML = `<span class="hint" title="Dieser Browser kann keinen Ordner verbinden (Chrome oder Edge am PC nutzen). Einträge bleiben auf diesem Gerät.">nur auf diesem Gerät</span>`; return; }
+  el.innerHTML = {
+    off: `<button data-act="connect" title="Gemeinsamen Klassenbuch-Ordner verbinden">📁 Ordner verbinden</button>`,
+    ask: `<button data-act="reconnect" class="primary">🔗 Ordner wieder verbinden</button>`,
+    busy: `<span class="hint">⟳ gleiche ab …</span>`,
+    ok: `<button data-act="syncNow" title="Jetzt abgleichen">🔗 abgeglichen ${sync.at ? new Date(sync.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : ""}</button>`,
+    error: `<button data-act="syncNow" title="${esc(sync.msg)}">⚠️ Abgleich fehlgeschlagen</button>`
+  }[sync.state] || "";
+}
+async function connectFolder() {
+  try { dir = await window.showDirectoryPicker({ id: "klassenbuch", mode: "readwrite" }); } catch { return; }
+  try { await IDB.set("dir", dir); } catch { }
+  await syncNow();
+}
+async function reconnectFolder() {
+  const h = await IDB.get("dir").catch(() => null);
+  if (!h) return connectFolder();
+  try { if (await h.requestPermission({ mode: "readwrite" }) === "granted") { dir = h; await syncNow(); } } catch { connectFolder(); }
+}
+async function restoreFolder() {
+  try {
+    const h = await IDB.get("dir"); if (!h) return;
+    if (await h.queryPermission({ mode: "readwrite" }) === "granted") { dir = h; await syncNow(); }
+    else { sync.state = "ask"; renderSync(); }
+  } catch { }
+}
+function scheduleSync(ms) { if (!dir) return; clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms); }
+function startInterval() { clearInterval(syncInterval); syncInterval = setInterval(() => syncNow(), doku.syncMin * 60000); }
+async function writeText(folder, name, text) { const w = await (await folder.getFileHandle(name, { create: true })).createWritable(); await w.write(text); await w.close(); }
+async function syncNow() {
+  if (!dir || syncBusy) return;
+  syncBusy = true; sync.state = "busy"; renderSync();
+  try {
+    // 1) Neueste Plandatei im Ordner übernehmen
+    let best = null;
+    for await (const [name, h] of dir.entries()) {
+      if (h.kind !== "file" || !/^stundenplan-daten.*\.json$/i.test(name)) continue;
+      const f = await h.getFile();
+      if (!best || f.lastModified > best.f.lastModified) best = { name, f };
+    }
+    if (best && (!plan || plan.__file !== best.name || (plan.__mtime || 0) < best.f.lastModified)) {
+      try { usePlan(JSON.parse(await best.f.text()), best.name, best.f.lastModified); } catch (e) { toast("Plandatei im Ordner fehlerhaft: " + e.message); }
+    }
+    // 2) Dateien aller Lehrkräfte lesen
+    const kb = await dir.getDirectoryHandle("klassenbuch", { create: true });
+    const next = {}, files = [];
+    for await (const [name, h] of kb.entries()) {
+      if (h.kind !== "file" || !name.endsWith(".json")) continue;
+      try {
+        const f = await h.getFile(), data = JSON.parse(await f.text());
+        if (!data.owner || !data.docs) throw new Error("kein Klassenbuch");
+        if (fileOf(data.owner) !== name) throw new Error("Dateiname passt nicht zum Kürzel " + data.owner);
+        next[data.owner] = { docs: data.docs, members: data.members || {}, res: data.res || {}, savedAt: data.savedAt, file: name };
+        files.push({ name, owner: data.owner, mtime: f.lastModified, n: Object.values(data.docs).filter(d => !d.deleted).length });
+      } catch (e) { files.push({ name, error: e.message }); }
+    }
+    // 3) Eigene Datei: Einträge von anderen Geräten übernehmen, dann eigenen Stand schreiben (nur die eigene Datei!)
+    const my = myShort();
+    if (my) {
+      const mine = next[my] || { docs: {}, members: {}, res: {} };
+      let needWrite = !next[my];
+      for (const field of ["docs", "members", "res"]) {
+        for (const [k, v] of Object.entries(mine[field] || {})) if ((v.savedAt || 0) > (doku[field][k]?.savedAt || 0)) doku[field][k] = v;
+        for (const [k, v] of Object.entries(doku[field])) if (v.by === my && (v.savedAt || 0) > (mine[field]?.[k]?.savedAt || 0)) needWrite = true;
+      }
+      if (needWrite) {
+        const pick = field => Object.fromEntries(Object.entries(doku[field]).filter(([, v]) => v.by === my));
+        const out = { app: "unterricht", version: 2, owner: my, ownerName: teacher(me)?.name || "", savedAt: Date.now(), docs: pick("docs"), members: pick("members"), res: pick("res") };
+        const name = fileOf(my);
+        // Vor dem Überschreiben einmal am Tag den bisherigen Stand sichern
+        if (next[my]) {
+          const bk = await kb.getDirectoryHandle("sicherung", { create: true }), bn = name.replace(/\.json$/, `-${iso(new Date())}.json`);
+          let exists = true; try { await bk.getFileHandle(bn); } catch { exists = false; }
+          if (!exists) await writeText(bk, bn, await (await (await kb.getFileHandle(name)).getFile()).text());
+        }
+        await writeText(kb, name, JSON.stringify(out));
+        next[my] = { docs: out.docs, members: out.members, res: out.res, savedAt: out.savedAt, file: name };
+        const f = files.find(x => x.name === name); if (f) Object.assign(f, { mtime: out.savedAt, n: Object.keys(out.docs).length }); else files.push({ name, owner: my, mtime: out.savedAt, n: Object.keys(out.docs).length });
+      }
+      saveNow();
+    }
+    shared = next;
+    store(SHARED_KEY, shared);
+    sync = { state: "ok", at: Date.now(), msg: "", files };
+  } catch (e) { sync.state = "error"; sync.msg = e.message; }
+  syncBusy = false;
+  if (!cur) render(); else renderSync();
 }
 
 // ---------- Daten ----------
 function renderData() {
-  $("#planInfo").textContent = plan ? `Geladen: ${plan.__file || "Plandatei"} (${plan.__loaded ? new Date(plan.__loaded).toLocaleString("de-DE") : ""}) · ${plan.teachers.length} Lehrkräfte, ${plan.classes.length} Klassen, ${plan.students.length} Schüler:innen, ${plan.lessons.length} Stunden.` : "Noch keine Plandatei geladen.";
-  const n = Object.keys(doku.docs).length;
-  $("#backupInfo").textContent = `${n} Einträge in diesem Browser. Letzte Sicherung: ${doku.lastExport ? new Date(doku.lastExport).toLocaleString("de-DE") : "noch nie"}.`;
+  $("#planInfo").textContent = plan ? `Geladen: ${plan.__file || "Plandatei"} (Stand ${plan.__mtime ? deTime(plan.__mtime) : "?"}) · ${plan.teachers.length} Lehrkräfte, ${plan.classes.length} Klassen, ${plan.students.length} Schüler:innen, ${plan.lessons.length} Stunden.` : "Noch keine Plandatei geladen.";
+  const n = Object.values(doku.docs).filter(d => d.by === myShort() && !d.deleted).length;
+  $("#backupInfo").textContent = `${n} eigene Einträge in diesem Browser. Letzte Sicherung als Datei: ${doku.lastExport ? deTime(doku.lastExport) : "noch nie"}.`;
+  $("#syncMin").value = String(doku.syncMin);
+  $("#folderInfo").innerHTML = !canFolder && !dir ? `<span class="warn">Dieser Browser kann keinen Ordner verbinden. Bitte am PC Chrome oder Edge verwenden.</span>`
+    : dir ? `Verbunden mit <b>${esc(dir.name)}</b>. ${sync.at ? "Letzter Abgleich " + deTime(sync.at) + "." : ""} ${sync.state === "error" ? `<span class="warn">Fehler: ${esc(sync.msg)}</span>` : ""}`
+    : sync.state === "ask" ? "Der Ordner war schon verbunden; der Browser fragt nach jedem Neustart einmal nach der Erlaubnis." : "Noch kein Ordner verbunden.";
+  $("#folderFiles").innerHTML = sync.files.length ? `<table class="list"><tr><th>Datei</th><th>Lehrkraft</th><th class="n">Einträge</th><th>Stand</th></tr>${sync.files.map(f => `<tr><td>${esc(f.name)}</td><td>${f.error ? `<span class="warn">wird ignoriert: ${esc(f.error)}</span>` : esc(teacherByShort(f.owner)?.name || f.owner)}</td><td class="n">${f.n ?? ""}</td><td>${f.mtime ? deTime(f.mtime) : ""}</td></tr>`).join("")}</table>` : "";
   $("#tagEdit").innerHTML = doku.tags.map((t, i) => `<div class="row" style="margin:4px 0"><input type="text" data-tagicon="${i}" value="${esc(t.icon)}" style="width:60px;text-align:center"><input type="text" data-taglabel="${i}" value="${esc(t.label)}"><button data-tagdel="${i}">entfernen</button></div>`).join("");
 }
 function download(name, text, type = "application/json") {
@@ -747,21 +1171,18 @@ function download(name, text, type = "application/json") {
   a.href = URL.createObjectURL(new Blob([text], { type }));
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+function usePlan(d, name, mtime) {
+  if (!d.courses || !d.lessons || !d.teachers || !d.departments) throw new Error("Das ist keine Plandatei der Stundenplanung.");
+  d.students ||= []; d.classes ||= []; d.rooms ||= []; d.events ||= []; d.bands ||= [];
+  d.__file = name; d.__mtime = mtime || Date.now();
+  plan = d;
+  if (!store(PLAN_KEY, plan)) toast("Plan zu groß zum Merken; beim nächsten Öffnen erneut laden.");
+  if (me && !teacher(me)) me = "";
+  toast(`Plan geladen: ${plan.lessons.length} Stunden`);
+}
 function readPlanFile(file) {
   const fr = new FileReader();
-  fr.onload = () => {
-    try {
-      const d = JSON.parse(fr.result);
-      if (!d.courses || !d.lessons || !d.teachers || !d.departments) throw new Error("Das ist keine Plandatei der Stundenplanung.");
-      d.students ||= []; d.classes ||= []; d.rooms ||= []; d.events ||= []; d.bands ||= [];
-      d.__file = file.name; d.__loaded = Date.now();
-      plan = d;
-      try { localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); } catch { toast("Plan zu groß zum Merken; beim nächsten Öffnen erneut laden."); }
-      if (me && !teacher(me)) me = "";
-      toast(`Plan geladen: ${plan.lessons.length} Stunden`);
-      render();
-    } catch (e) { alert("Datei konnte nicht gelesen werden: " + e.message); }
-  };
+  fr.onload = () => { try { usePlan(JSON.parse(fr.result), file.name, file.lastModified); render(); } catch (e) { alert("Datei konnte nicht gelesen werden: " + e.message); } };
   fr.readAsText(file);
 }
 function readDokuFile(file) {
@@ -770,11 +1191,14 @@ function readDokuFile(file) {
     try {
       const d = JSON.parse(fr.result);
       if (!d.docs) throw new Error("Das ist keine Sicherung dieser App.");
-      const n = Object.keys(d.docs).length, clash = Object.keys(d.docs).filter(k => doku.docs[k]).length;
-      if (!confirm(`${n} Einträge einlesen?${clash ? ` ${clash} davon gibt es hier schon; sie werden durch die Sicherung ersetzt.` : ""}`)) return;
-      Object.assign(doku.docs, d.docs); Object.assign(doku.members, d.members || {});
+      let n = 0;
+      for (const field of ["docs", "members", "res"]) for (const [k, v] of Object.entries(d[field] || {})) {
+        const val = Array.isArray(v) ? { ids: v, savedAt: 1 } : v;
+        if (field === "docs" && !val.by) val.by = myShort();
+        if ((val.savedAt || 0) >= (doku[field][k]?.savedAt || 0)) { doku[field][k] = val; n++; }
+      }
       if (d.tags?.length) doku.tags = d.tags;
-      saveNow(); toast("Sicherung eingelesen"); render();
+      saveNow(); toast(`${n} Einträge übernommen (neuere vorhandene bleiben)`); scheduleSync(500); render();
     } catch (e) { alert("Datei konnte nicht gelesen werden: " + e.message); }
   };
   fr.readAsText(file);
@@ -783,9 +1207,10 @@ function readDokuFile(file) {
 // ---------- Ereignisse ----------
 document.addEventListener("click", e => {
   const t = e.target.closest("button, .card.click, tr.click");
-  if (!t) return;
+  if (!t || t.closest("dialog")) return;
   const act = t.dataset.act;
   if (t.dataset.tab) { tab = t.dataset.tab; render(); return; }
+  if (t.dataset.ro) { showReadonly(t.dataset.ro); return; }
   if (t.classList.contains("card")) { openDoc(t.dataset.date, lastBlocks[+t.dataset.block]); return; }
   if (t.dataset.row !== undefined) { const d = document.querySelector(`[data-detail="${t.dataset.row}"]`); d.hidden = !d.hidden; return; }
   if (t.dataset.day !== undefined && t.closest(".daytabs")) { dayIdx = +t.dataset.day; render(); return; }
@@ -793,6 +1218,8 @@ document.addEventListener("click", e => {
   if (t.dataset.pick) { other.id = t.dataset.pick; render(); return; }
   if (t.dataset.pickcourse) { other.course = t.dataset.pickcourse; other.id = membersOf(course(other.course))[0]?.id || ""; render(); return; }
   if (t.dataset.pickstudent) { other.id = t.dataset.pickstudent; render(); return; }
+  if (t.dataset.res) { resolveConflict(t.dataset.res, t.dataset.choice); return; }
+  if (t.dataset.memberscourse) { editMembers(course(t.dataset.memberscourse)); return; }
   if (t.dataset.tool) { toolClick(t.dataset.tool); return; }
   if (t.dataset.mins) { cur.mins = +t.dataset.mins; renderDoc(); return; }
   if (t.dataset.mode) { setMode(t.dataset.mode); return; }
@@ -803,28 +1230,31 @@ document.addEventListener("click", e => {
     case "nextWeek": week = addDays(week, 7); render(); break;
     case "today": week = mondayOf(new Date()); dayIdx = Math.min(4, (new Date().getDay() + 6) % 7); render(); break;
     case "loadPlan": $("#filePlan").click(); break;
-    case "closeDoc": closeDoc(); break;
-    case "allPresent": { const d = curDoc(); d.checked = true; changed(); renderDoc(); break; }
-    case "copyPrev": { const p = lastTopics(cur.block.c, curKeys().key)[0]; if (p) { const d = curDoc(); d.topic = p.topic; changed(); renderDoc(); } break; }
-    case "members": editMembers(cur ? cur.block.c : course(statCourse)); break;
+    case "closeDoc": case "finish": requestClose(); break;
+    case "gotoConf": if (!draftChanged() || confirm("Die Stunde ist noch nicht gespeichert. Trotzdem zu den Konflikten wechseln? Die Eingaben bleiben als Entwurf erhalten.")) { const keep = cur.draft; $("#doc").hidden = true; document.body.style.overflow = ""; cur = null; tab = "conf"; render(); void keep; } break;
+    case "allPresent": { const d = curDoc(); d.checked = !d.checked; changed(); renderDoc(); break; }
+    case "copyPrev": { const p = lastTopic(cur.block.c, curKeys().key); if (p) { curDoc().topic = p.topic; changed(); renderDoc(); } break; }
+    case "members": editMembers(cur ? cur.block.c : course(statSel.slice(7))); break;
     case "statCsv": statCsv(); break;
     case "export": {
-      const who = teacher(me)?.short || "lehrkraft";
+      const who = myShort() || "lehrkraft";
       doku.lastExport = Date.now(); saveNow();
       download(`unterricht-doku-${who}-${iso(new Date())}.json`, JSON.stringify(doku, null, 1));
       renderData(); break;
     }
     case "import": $("#fileDoku").click(); break;
+    case "connect": connectFolder(); break;
+    case "reconnect": reconnectFolder(); break;
+    case "syncNow": syncNow(); break;
     case "addTag": doku.tags.push({ id: "t" + Math.random().toString(36).slice(2, 7), icon: "❗", label: "Neu" }); saveDoku(); renderData(); break;
     case "resetTags": doku.tags = structuredClone(DEFAULT_TAGS); saveDoku(); renderData(); break;
-    case "wipe": if (confirm("Wirklich alle Einträge in diesem Browser löschen?")) { doku.docs = {}; doku.members = {}; saveNow(); render(); } break;
+    case "wipe": if (confirm(dir ? "Lokale Kopie löschen? Die Einträge im gemeinsamen Ordner bleiben erhalten und kommen beim nächsten Abgleich zurück." : "Kein Ordner verbunden: die Einträge sind danach endgültig weg, wenn sie nicht als Datei gesichert wurden. Wirklich löschen?")) { doku.docs = {}; doku.members = {}; doku.res = {}; doku.history = {}; saveNow(); render(); } break;
   }
 });
 document.addEventListener("input", e => {
   const t = e.target;
   if (cur && (t.id === "fTopic" || t.id === "fHw" || t.id === "fNote")) {
-    const d = curDoc();
-    d[{ fTopic: "topic", fHw: "homework", fNote: "note" }[t.id]] = t.value;
+    curDoc()[{ fTopic: "topic", fHw: "homework", fNote: "note" }[t.id]] = t.value;
     changed();
   }
   if (t.dataset.tagicon !== undefined) { doku.tags[+t.dataset.tagicon].icon = t.value; saveDoku(); }
@@ -832,11 +1262,16 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("change", e => {
   const t = e.target;
-  if (t.id === "meSel") { me = t.value; localStorage.setItem(ME_KEY, me); render(); }
+  if (t.id === "meSel") {
+    const mine = Object.values(doku.docs).some(d => d.by === myShort());
+    if (me && mine && !confirm(`Sie sind als ${teacher(me)?.name} eingetragen. Wirklich zu ${t.selectedOptions[0].textContent} wechseln? Jede Lehrkraft sollte nur sich selbst auswählen.`)) { t.value = me; return; }
+    me = t.value; localStorage.setItem(ME_KEY, me); scheduleSync(300); render();
+  }
   if (t.id === "otherSel") { other.id = t.value; render(); }
   if (t.id === "otherSearch") { const o = otherOptions().find(o => o.name === t.value); if (o) { other.id = o.id; t.value = ""; render(); } }
-  if (t.id === "statCourse") { statCourse = t.value; renderStats(); }
+  if (t.id === "statCourse") { statSel = t.value; renderStats(); }
   if (t.id === "statRange") renderStats();
+  if (t.id === "syncMin") { doku.syncMin = +t.value; saveNow(); startInterval(); }
   if (t.id === "filePlan" && t.files[0]) { readPlanFile(t.files[0]); t.value = ""; }
   if (t.id === "fileDoku" && t.files[0]) { readDokuFile(t.files[0]); t.value = ""; }
 });
@@ -845,16 +1280,23 @@ docEl.addEventListener("pointerdown", onDown);
 docEl.addEventListener("pointermove", onMove);
 window.addEventListener("pointerup", onUp);
 window.addEventListener("pointercancel", onUp);
-docEl.addEventListener("click", e => { if (e.target === docEl) closeDoc(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && cur && !$("#dlg").open) closeDoc(); });
+docEl.addEventListener("click", e => { if (e.target === docEl) requestClose(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && cur && !$("#dlg").open) requestClose(); });
 document.addEventListener("dragover", e => e.preventDefault());
 document.addEventListener("drop", e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) readPlanFile(f); });
-window.addEventListener("beforeunload", saveNow);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") scheduleSync(500); });
+window.addEventListener("beforeunload", e => { saveNow(); if (draftChanged()) { e.preventDefault(); e.returnValue = ""; } });
 
-// Erinnerung an die Sicherung, wenn seit 7 Tagen nicht gesichert wurde
-if (Object.keys(doku.docs).length && (!doku.lastExport || Date.now() - doku.lastExport > 7 * 864e5)) setTimeout(() => toast("Tipp: Dokumentation sichern (Reiter „Daten“)"), 1200);
+// Einträge aus der ersten Version ohne Kürzel der aktuellen Lehrkraft zuordnen
+if (me && plan) for (const d of Object.values(doku.docs)) if (!d.by) { d.by = myShort(); d.savedAt ||= Date.now(); }
+saveNow();
+// Testzugang: Ordner ohne Dateiauswahl setzen
+window.__klassenbuch = { useDir: async h => { dir = h; await syncNow(); }, syncNow: () => syncNow() };
 
+startInterval();
 render();
+restoreFolder();
+if (!canFolder && Object.keys(doku.docs).length && (!doku.lastExport || Date.now() - doku.lastExport > 7 * 864e5)) setTimeout(() => toast("Tipp: Dokumentation sichern (Reiter „Daten“)"), 1200);
 })();
 </script>
 </body>

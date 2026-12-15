@@ -49,6 +49,7 @@
   .card b { font-size: 12.5px; }
   .lessoncard.card b { font-size: 11.5px; }
   .card .meta { color: #333; opacity: .8; }
+  .card.dark .meta { color: #e3e7ec; opacity: .9; }
   .card.dragging { opacity: .4; }
   .bandcard { background: #fff4cc; border-left: 4px double #a87900; }
   .bandcard .sym, .bandsym { font-weight: 700; color: #a87900; }
@@ -400,7 +401,40 @@ const room = id => byId(data.rooms, id);
 const klass = id => byId(data.classes, id);
 const course = id => byId(data.courses, id);
 const dept = id => byId(data.departments, id);
-const colorOf = c => PALETTE[Math.abs([...c.subject].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7)) % PALETTE.length];
+// ==== Fachfarben: in stundenplan.html und unterricht.html identisch halten (Test prüft das) ====
+// Grundfarbe je Fach. Wahlpflichtfächer (WPU …) werden dunkel mit der Farbe ihres Fachbereichs als Streifen.
+// Eine im Stundenplaner unter Stammdaten → Fächer gewählte Farbe hat Vorrang und gilt für beide Programme.
+const FACHFARBEN = [
+  ["#e53935", /deutsch/, /^(d|de|deu)$/],
+  ["#1e66f5", /mathe/, /^(m|ma|mat)$/],
+  ["#f57c00", /englisch|franz|spanisch|latein|russisch|türkisch|turkisch|italienisch|polnisch|arabisch|chinesisch|griechisch|fremdsprache/, /^(e|en|eng|f|fr|frz|spa|l|la|lat|ru|tü)$/],
+  ["#c0ca33", /physik/, /^(ph|phy)$/],
+  ["#1b5e20", /chemie/, /^(ch|che)$/],
+  ["#7cb342", /nawi|naturwiss/, /^(nw|nawi)$/],
+  ["#2e9e44", /bio/, /^(bi|bio)$/],
+  ["#8d8d8d", /^wat$|^wrt$|wirtschaft|arbeit|technik|werk/, /^(wat|wrt|te|tec)$/],
+  ["#ffffff", /sport/, /^(spo|sp)$/],
+  ["#8e24aa", /kunst/, /^(ku|kun)$/],
+  ["#00acc1", /sachunterricht/, /^(su|sach)$/],
+  ["#ec407a", /musik/, /^(mu|mus)$/],
+  ["#8d5524", /geschicht|geograf|geograph|erdkunde|politik|sozial|gesellschaft|gewi|ethik|lebenskunde|philosoph/, /^(ge|geo|ek|pb|po|eth|gewi)$/]
+];
+const FACH_REST = ["#5c6bc0", "#26a69a", "#ff7043", "#9ccc65", "#ab47bc", "#ffca28", "#78909c"];
+function fachMix(hex, w) { const n = parseInt(hex.slice(1), 16), m = (v, i) => Math.round(((n >> i) & 255) * (1 - w) + 255 * w); return "#" + [m(0, 16), m(0, 8), m(0, 0)].map(v => v.toString(16).padStart(2, "0")).join(""); }
+function fachFarbe(name, short, eigene) {
+  const raw = String(name || "").trim(), kurz = String(short || "").toLowerCase();
+  const wpu = /^(wpu|wpk|wpf|wp|wahlpflicht)/i.test(raw) || /^wp/.test(kurz);
+  const rest = raw.replace(/^(wpu|wpk|wpf|wp|wahlpflicht(fach|kurs|unterricht)?)\s*/i, "").toLowerCase();
+  let base = /^#[0-9a-f]{6}$/i.test(eigene || "") ? eigene : null;
+  if (!base) base = FACHFARBEN.find(([, wort]) => wort.test(rest))?.[0] || (!wpu && FACHFARBEN.find(([, , abk]) => abk.test(kurz))?.[0]) || null;
+  if (!base) { let h = 0; for (const ch of rest) h = (h * 31 + ch.charCodeAt(0)) >>> 0; base = FACH_REST[h % FACH_REST.length]; }
+  const hell = base.toLowerCase() === "#ffffff";
+  if (wpu) return { bg: "#23272e", fg: "#ffffff", line: hell ? "#d0d4da" : base, dark: true, base };
+  return { bg: hell ? "#ffffff" : fachMix(base, 0.75), fg: "#1f2933", line: hell ? "#b8bec6" : base, dark: false, base };
+}
+const fachStil = f => `background:${f.bg};color:${f.fg};border-left:6px solid ${f.line}`;
+// ==== Ende Fachfarben ====
+const colorOf = c => { const f = data.subjects.find(x => x.name === c.subject); return fachFarbe(c.subject, f?.short, f?.color); };
 const courseLabel = c => c.title || `${c.subject} ${c.classIds.map(id => klass(id)?.name || "?").join("/")}`;
 const studentsOf = c => data.students.filter(s => c.classIds.includes(s.classId)).length;
 const planned = c => data.lessons.filter(l => l.courseId === c.id).length;
@@ -533,7 +567,7 @@ function cardHtml(c, l, style = "") {
   const s = l && slotOf(l);
   const meta = [t?.short, rid ? room(rid)?.name : (l ? "kein Raum" : ""), s ? `${s.from}–${s.to}` : ""].filter(Boolean).join(" · ");
   const extra = l ? "" : ` <span class="meta">(${individualOpen(c)} offen · ${esc(courseDept(c)?.name || "")})</span>`;
-  return `<div class="card ${l ? "lessoncard" : ""} ${warnClass(warn)}" draggable="true" style="background:${colorOf(c)};${style}"
+  return `<div class="card ${l ? "lessoncard" : ""} ${colorOf(c).dark ? "dark" : ""} ${warnClass(warn)}" draggable="true" style="${fachStil(colorOf(c))};${style}"
       data-course="${c.id}" ${l ? `data-lesson="${l.id}"` : ""} title="${esc([courseLabel(c), meta, ...warn].join("\n"))}">
       <b>${l?.pinned ? "🔒 " : ""}${warnIcon(warn)}${esc(courseLabel(c))}</b>${extra}<div class="meta">${esc(meta)}</div>
     </div>`;
@@ -850,7 +884,7 @@ function renderData() {
       <td class="stat">${data.classes.filter(c => c.departmentId === d.id).length}</td>${del("departments", d.id)}</tr>`).join(""), "Abteilung",
       `<p class="hint">Zeiten und Pausen jeder Abteilung im Reiter „Zeitraster“ bearbeiten.</p>`) +
     section("Lehrkräfte", "teachers", ["Kürzel", "Name"], data.teachers.map(t => `<tr><td style="width:80px">${inp("teachers", t.id, "short", t.short)}</td><td>${inp("teachers", t.id, "name", t.name)}</td>${del("teachers", t.id)}</tr>`).join(""), "Lehrkraft") +
-    section("Fächer", "subjects", ["Kürzel", "Name"], data.subjects.map(f => `<tr><td style="width:80px">${inp("subjects", f.id, "short", f.short)}</td><td>${inp("subjects", f.id, "name", f.name)}</td>${del("subjects", f.id)}</tr>`).join(""), "Fach") +
+    section("Fächer", "subjects", ["Kürzel", "Name", "Farbe"], data.subjects.map(f => { const ff = fachFarbe(f.name, f.short, f.color); return `<tr><td style="width:80px">${inp("subjects", f.id, "short", f.short)}</td><td>${inp("subjects", f.id, "name", f.name)}</td><td style="white-space:nowrap"><span class="card ${ff.dark ? "dark" : ""}" style="position:static;display:inline-block;padding:2px 8px;${fachStil(ff)}">${esc(f.short || f.name)}</span> <input type="color" data-key="subjects" data-id="${f.id}" data-field="color" value="${ff.base}" title="Farbe ändern (gilt auch in der Lehrkräfte-App)">${f.color ? ` <button class="del" data-resetcolor="${f.id}" title="Standardfarbe">↺</button>` : ""}</td>${del("subjects", f.id)}</tr>`; }).join(""), "Fach", `<p class="hint">Einheitliche Fachfarben für Stundenplaner und Lehrkräfte-App. Wahlpflichtfächer (Name beginnt mit „WPU“) erscheinen dunkel mit der Farbe ihres Fachbereichs.</p>`) +
     section("Kategorien für Veranstaltungen", "categories", ["Name"], data.categories.map(g => `<tr><td>${inp("categories", g.id, "name", g.name)}</td>${del("categories", g.id)}</tr>`).join(""), "Kategorie") +
     section("Räume", "rooms", ["Name", "Plätze"], data.rooms.map(r => `<tr><td>${inp("rooms", r.id, "name", r.name)}</td><td style="width:80px">${inp("rooms", r.id, "seats", r.seats, "number")}</td>${del("rooms", r.id)}</tr>`).join(""), "Raum") +
     blockPanel() +
@@ -872,6 +906,7 @@ $("#dataGrid").addEventListener("change", e => {
 });
 $("#dataGrid").addEventListener("click", e => {
   const add = e.target.dataset.add, del = e.target.dataset.del;
+  if (e.target.dataset.resetcolor) { snapshot(); delete byId(data.subjects, e.target.dataset.resetcolor).color; persist(); renderData(); return; }
   if (add) {
     snapshot();
     const blank = { bands: { id: uid("s"), name: "Neue Schiene", hours: 1, members: [] }, subjects: { id: uid("f"), short: "NEU", name: "Neues Fach" }, categories: { id: uid("g"), name: "Neue Kategorie" },
