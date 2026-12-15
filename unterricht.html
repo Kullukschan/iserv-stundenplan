@@ -110,6 +110,19 @@ dialog::backdrop { background:rgba(15,23,42,.4); }
 .badge[hidden] { display:none; }
 .tile.locked { outline:2px dashed #94a3b8; outline-offset:-4px; }
 .tile .gr { position:absolute; bottom:5px; right:8px; font-size:20px; font-weight:800; color:#1e40af; pointer-events:none; }
+#gmatrix .tile.gone { background:#f1f5f9; border-style:dashed; color:#64748b; }
+#gmatrix .tile.gone.unentsch { border-color:#fca5a5; }
+#gmatrix .tile.gone .gr { color:#b91c1c; }
+#gmatrix .tile.gbad { outline:3px solid #f59e0b; }
+#gmatrix .tile.sugg { outline:3px solid #eab308; background:#fefce8; }
+#gmatrix .tile.sugg::before { content:"⭐"; position:absolute; top:3px; right:5px; font-size:14px; }
+.tile .oc { position:absolute; bottom:6px; left:8px; font-size:11px; color:#64748b; }
+#gmatrix .tile.gone .oc { display:none; }
+.sugg-box { margin:8px 0; padding:8px 10px; background:#fefce8; border:1px solid #fde047; border-radius:10px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.tile .gone-l { font-size:11px; font-weight:600; margin-top:2px; }
+.tool.uf { border-color:#b91c1c; color:#b91c1c; }
+.tool.uf.on { background:#b91c1c; color:#fff; }
+td.gbad { background:#fef3c7; text-decoration:line-through; }
 .gtable th.click, .gtable td.gcell { cursor:pointer; } .gtable td.gcell:hover { background:#eef4ff; }
 .gtable td.gcell { min-width:44px; font-weight:600; }
 .tile2.zero { opacity:.45; }
@@ -847,8 +860,17 @@ function commit() {
     if (clean) delete clean.locked;
     doku.docs[k] = clean || { deleted: true, by, savedAt: now, date: cur.date, courseId: cur.block.c.id };
   }
+  if (cur.gbook) for (const x of badGrades()) { delete cur.gbook.marks[x.col][x.sid]; cur.gchanged = true; }
   if (cur.gchanged && ident) { const gk = gKey(ident.short, cur.block.c.id); myBook(cur.block.c.id).data = cur.gbook; saveBook(gk); }
   saveNow(); closeDoc(); toast(dir ? "Gespeichert, wird in den gemeinsamen Ordner geschrieben" : "Gespeichert"); scheduleSync(1500);
+}
+const lessonPres = sid => presenceIn(lessonDocs(cur.keys, k => cur.draft[k]), sid);
+// Noten dieser Stunde, die nicht zur Anwesenheit passen (z. B. nachträglich als fehlend eingetragen)
+function badGrades() {
+  if (!cur?.gbook) return [];
+  const out = [];
+  for (const c of cur.gbook.cols.filter(c => c.docKey === cur.keys[0])) for (const [sid, g] of Object.entries(cur.gbook.marks[c.id] || {})) { const pres = lessonPres(sid); if (!gradeOk(g, pres)) out.push({ col: c.id, sid, g, pres }); }
+  return out;
 }
 function curKeys() {
   const { k0, mode } = docState(cur.date, cur.block);
@@ -998,8 +1020,12 @@ function paintTile(el) {
   if (paint.mode === "grade") {
     const gs = el.dataset.gsid; if (!gs || paint.seen.has("g" + gs)) return; paint.seen.add("g" + gs);
     const m = cur.gbook.marks[cur.gcol] ||= {};
-    if (paint.on && cur.gtool) m[gs] = cur.gtool; else delete m[gs];
-    cur.gchanged = true; el.querySelector(".gr").textContent = m[gs] || ""; changed(); return;
+    if (paint.on && cur.gtool) {
+      const pres = presenceIn(lessonDocs(cur.keys, k => cur.draft[k]), gs);
+      if (!gradeOk(cur.gtool, pres)) { paint.blocked.push(pres); return; }
+      m[gs] = cur.gtool;
+    } else delete m[gs];
+    cur.gchanged = true; el.querySelector(".gr").textContent = gradeShow(m[gs], cur.gbook.scale); changed(); return;
   }
   if (!sid || paint.seen.has(sid)) return;
   paint.seen.add(sid);
@@ -1015,7 +1041,7 @@ function onDown(e) {
   if (el.dataset.gsid) {
     if (cur.gtool == null) { toast("Erst oben eine Note wählen"); return; }
     const m = cur.gbook.marks[cur.gcol] ||= {};
-    paint = { mode: "grade", on: m[el.dataset.gsid] !== cur.gtool, seen: new Set() };
+    paint = { mode: "grade", on: m[el.dataset.gsid] !== cur.gtool, seen: new Set(), blocked: [] };
     paintTile(el); return;
   }
   if (cur.tool === "detail") { editStudent(curKeys().key, sid, renderDoc); return; }
@@ -1028,7 +1054,36 @@ function onMove(e) {
   const el = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".tile");
   if (el && (paint.mode === "grade") === !!el.dataset.gsid) paintTile(el);
 }
-function onUp() { if (!paint) return; const re = paint.mode !== "select"; paint = null; if (re) renderDoc(); }
+function onUp() {
+  if (!paint) return;
+  const re = paint.mode !== "select", bl = paint.blocked || [];
+  paint = null; if (re) renderDoc();
+  if (bl.length) toast(cur.gtool === UF ? "⊘ 6 nur für Kinder, die unentschuldigt die ganze Stunde gefehlt haben" : bl.length === 1 ? "Keine Note: " + presText[bl[0]] + (bl[0] === "unentsch" ? ". Dafür gibt es ⊘ 6." : ".") : bl.length + " Kinder waren nicht da und bekommen keine Note");
+}
+// Vorschläge für mündliche Noten: wer bisher wenige (oder lange keine) mündlichen Noten hat, kommt eher dran
+const ORAL = "Mündlich";
+function oralStats(book, sids) {
+  const st = Object.fromEntries(sids.map(id => [id, { n: 0, last: "" }]));
+  for (const c of book.cols) if (c.type === ORAL) for (const [sid, g] of Object.entries(book.marks[c.id] || {})) {
+    if (!st[sid] || !g || g === "n.t." || g === UF) continue;
+    st[sid].n++; if (c.date > st[sid].last) st[sid].last = c.date;
+  }
+  return st;
+}
+function suggestOral(book, members, count = 5) {
+  const col = book.cols.find(c => c.id === cur.gcol);
+  const pool = members.filter(s => lessonPres(s.id) === "da" && !(col && book.marks[col.id]?.[s.id]));
+  const st = oralStats(book, pool.map(s => s.id)), minN = Math.min(...pool.map(s => st[s.id].n));
+  const today = new Date(cur.date);
+  const weight = s => { const x = st[s.id], days = x.last ? (today - new Date(x.last)) / 864e5 : 60; return Math.pow(0.25, x.n - minN) * (1 + Math.min(Math.max(days, 0), 42) / 14); };
+  const out = [], rest = pool.map(s => ({ s, w: weight(s) }));
+  while (out.length < count && rest.length) {
+    let r = Math.random() * rest.reduce((a, x) => a + x.w, 0), i = 0;
+    while (i < rest.length - 1 && (r -= rest[i].w) > 0) i++;
+    out.push(rest.splice(i, 1)[0].s.id);
+  }
+  return out;
+}
 function gradePanel(members) {
   if (!hasCrypto) return "";
   if (!ident) return `<div class="panel"><div class="row"><h2 style="margin:0">Bewertung</h2><span class="spacer"></span><button data-act="${doku.keyfile?.owner === myShort() ? "unlock" : "newKey"}">🔒 ${doku.keyfile?.owner === myShort() ? "Schlüssel entsperren" : "Persönlichen Schlüssel anlegen"}, um Noten einzutragen</button></div></div>`;
@@ -1036,11 +1091,21 @@ function gradePanel(members) {
   const book = cur.gbook, here = book.cols.filter(c => c.docKey === cur.keys[0]), col = book.cols.find(c => c.id === cur.gcol);
   return `<div class="panel"><div class="row"><h2 style="margin:0">Bewertung</h2><span class="hint">🔒 nur für Sie sichtbar</span><span class="spacer"></span>
       ${here.map(c => `<button class="tool ${c.id === cur.gcol ? "on" : ""}" data-gpick="${c.id}">${esc(c.type)}${c.title ? ": " + esc(c.title) : ""}</button>`).join("")}
-      <button data-act="gNewHere">+ Bewertung in dieser Stunde</button></div>
-    ${col ? `<div class="tools">${SCALES[book.scale].map(g => `<button class="tool ${cur.gtool === g ? "on" : ""}" data-gtool="${g}">${g}</button>`).join("")}<button class="tool ${cur.gtool === "n.t." ? "on" : ""}" data-gtool="n.t.">n.t.</button><button class="tool ${cur.gtool === "" ? "on" : ""}" data-gtool="">– löschen</button></div>
-      <p class="helpline">Note wählen, dann Namen antippen oder darüberziehen.</p>
-      <div class="matrix" id="gmatrix">${members.map(s => { const p = s.name.trim().split(/\s+/); return `<div class="tile" data-gsid="${s.id}"><div class="nm">${esc(p.length > 1 ? p.slice(0, -1).join(" ") : s.name)}</div><div class="ln">${esc(p.length > 1 ? p[p.length - 1] : "")}</div><span class="gr">${esc(book.marks[col.id]?.[s.id] || "")}</span></div>`; }).join("")}</div>` : ""}
+      <button data-act="gNewHere">+ Bewertung in dieser Stunde</button><button data-act="gSuggest" title="Schlägt 5 anwesende Kinder vor, die bisher wenige oder lange keine mündlichen Noten bekommen haben">🎲 Wer ist mündlich dran?</button></div>
+    ${oralHint(book, members, col)}
+    ${col ? `<div class="tools">${SCALES[book.scale].map(g => `<button class="tool ${cur.gtool === g ? "on" : ""}" data-gtool="${g}">${g}</button>`).join("")}<button class="tool ${cur.gtool === "n.t." ? "on" : ""}" data-gtool="n.t.">n.t.</button><button class="tool uf ${cur.gtool === UF ? "on" : ""}" data-gtool="${UF}" title="Nur bei unentschuldigtem Fehlen: zählt als ${book.scale === "punkte" ? "0 Punkte" : "Note 6"}">${gradeShow(UF, book.scale)} unentsch. gefehlt</button><button class="tool ${cur.gtool === "" ? "on" : ""}" data-gtool="">– löschen</button></div>
+      <p class="helpline">Note wählen, dann Namen antippen oder darüberziehen. Wer die ganze Stunde gefehlt hat, bekommt keine Note, bei unentschuldigtem Fehlen nur ⊘.</p>
+      <div class="matrix" id="gmatrix">${(oralN = Object.fromEntries(Object.entries(oralStats(book, members.map(s => s.id))).map(([k, v]) => [k, v.n]))) && members.map(s => { const p = s.name.trim().split(/\s+/), g = book.marks[col.id]?.[s.id], pres = presenceIn(lessonDocs(cur.keys, k => cur.draft[k]), s.id), bad = !gradeOk(g, pres); return `<div class="tile ${pres !== "da" ? "gone " + pres : ""} ${bad ? "gbad" : ""} ${cur.gsugg?.includes(s.id) && !g ? "sugg" : ""}" data-gsid="${s.id}" ${bad ? `title="Diese Note passt nicht zur Anwesenheit und wird beim Speichern entfernt"` : ""}><div class="nm">${esc(p.length > 1 ? p.slice(0, -1).join(" ") : s.name)}</div><div class="ln">${esc(p.length > 1 ? p[p.length - 1] : "")}</div>${col.type === ORAL ? `<span class="oc" title="bisher mündliche Noten in diesem Kurs">${oralN[s.id] || 0}×</span>` : ""}${pres !== "da" ? `<div class="gone-l">${pres === "entsch" ? "fehlt, entsch." : "fehlt, unentsch."}</div>` : ""}<span class="gr">${bad ? "⚠ " : ""}${esc(gradeShow(g, book.scale))}</span></div>`; }).join("")}</div>` : ""}
   </div>`;
+}
+let oralN = {};
+function oralHint(book, members, col) {
+  if (!cur.gsugg?.length) return "";
+  const names = cur.gsugg.map(student).filter(Boolean).map(s => esc(s.name.split(/\s+/)[0]));
+  const st = Object.values(oralStats(book, members.map(s => s.id))).map(x => x.n);
+  return `<div class="sugg-box"><b>⭐ Vorschlag für mündliche Noten:</b> ${names.join(", ")}
+    <span class="hint">· bisher ${Math.min(...st)} bis ${Math.max(...st)} mündliche Noten pro Kind in diesem Kurs</span>
+    <button data-act="gSuggest">🎲 neu würfeln</button>${col ? "" : `<span class="hint">· Für die Noten erst „+ Bewertung“ anlegen.</span>`}</div>`;
 }
 function toolClick(id) {
   if (id === "detail" && cur.sel.size === 1) { const sid = [...cur.sel][0]; cur.sel.clear(); editStudent(curKeys().key, sid, renderDoc); return; }
@@ -1145,7 +1210,8 @@ function showSummary() {
   dlg.style.maxWidth = "680px";
   dlg.innerHTML = `<h2>Bitte prüfen</h2><p class="hint">${esc(courseName(cur.block.c))}, ${DAY_NAMES[cur.block.day]} ${deDate(cur.date)}. Stimmt alles? Ein Klick auf einen Eintrag ändert ihn. Erst mit „Bestätigen“ wird gespeichert.</p>
     ${summaryHtml(cur.keys, cur.draft, cur.orig, true)}
-    ${cur.gchanged ? `<div class="sum"><h3>Bewertung (🔒 nur für Sie)</h3>${cur.gbook.cols.filter(c => c.docKey === cur.keys[0]).map(c => `<div class="it"><span class="k">${esc(c.type)}${c.title ? " " + esc(c.title) : ""}</span><span class="v">${Object.entries(cur.gbook.marks[c.id] || {}).map(([sid, g]) => esc(student(sid)?.name || "?") + ": <b>" + esc(g) + "</b>").join(" · ") || "noch keine Noten"}</span></div>`).join("")}</div>` : ""}
+    ${cur.gchanged || badGrades().length ? `<div class="sum"><h3>Bewertung (🔒 nur für Sie)</h3>${cur.gbook.cols.filter(c => c.docKey === cur.keys[0]).map(c => `<div class="it"><span class="k">${esc(c.type)}${c.title ? " " + esc(c.title) : ""}</span><span class="v">${Object.entries(cur.gbook.marks[c.id] || {}).filter(([sid, g]) => gradeOk(g, lessonPres(sid))).map(([sid, g]) => esc(student(sid)?.name || "?") + ": <b>" + esc(gradeShow(g, cur.gbook.scale)) + "</b>").join(" · ") || "noch keine Noten"}</span></div>`).join("")}
+      ${badGrades().map(x => `<div class="it"><span class="k warn">⚠ wird entfernt</span><span class="v">${esc(student(x.sid)?.name || "?")}: ${esc(gradeShow(x.g, cur.gbook.scale))} (${x.pres === "da" ? "war anwesend, ⊘ gilt nur bei unentschuldigtem Fehlen" : presText[x.pres]})</span></div>`).join("")}</div>` : ""}
     <div class="row" style="margin-top:12px"><button class="primary" data-s="ok">✓ Bestätigen und speichern</button><button data-s="back">Weiter bearbeiten</button><button data-s="drop">Änderungen verwerfen</button></div>`;
   dlg.onclick = e => {
     const t = e.target.closest("[data-s],[data-sumstudent],[data-sumfield]"); if (!t) return;
@@ -1594,9 +1660,36 @@ const SCALES = {
 };
 const gradeNum = (g, scale) => {
   if (g == null || g === "" || g === "n.t.") return null;
+  if (g === UF) return scale === "punkte" ? 0 : 6;
   if (scale === "punkte") return +g;
   const base = parseInt(g, 10); return base + (g.endsWith("+") ? -0.3 : g.endsWith("-") ? 0.3 : 0);
 };
+// Unentschuldigt gefehlt: eigenes Symbol, zählt als 6 (bzw. 0 Punkte)
+const UF = "uF";
+const gradeShow = (g, scale) => g === UF ? (scale === "punkte" ? "⊘ 0" : "⊘ 6") : (g ?? "");
+// Welche Dokumentationen gehören zu einer Stunde? (Block: nur die erste, geteilt: alle)
+function lessonDocs(keys, get) {
+  if (!keys?.length) return [];
+  const d0 = get(keys[0]);
+  if (keys.length === 1 || !d0 || d0.mode !== "split") return [d0];
+  return keys.map(get);
+}
+// Anwesenheit: "da" | "entsch" | "unentsch". Abwesend nur, wer in der ganzen Stunde gefehlt hat.
+function presenceIn(docs, sid) {
+  if (!docs.length) return "da";
+  let unexc = false;
+  for (const d of docs) {
+    const a = d?.att?.[sid];
+    if (!d || a?.st !== "absent" || (a.parts && a.parts.length < (d.units || 1))) return "da";
+    if (!a.exc) unexc = true;
+  }
+  return unexc ? "unentsch" : "entsch";
+}
+// Regel: Wer nicht da war, bekommt keine Note. Ausnahme: unentschuldigt gefehlt, dann nur das Symbol ⊘ 6.
+const gradeOk = (g, pres) => g == null || g === "" || g === "n.t." || (pres === "da" ? g !== UF : pres === "unentsch" && g === UF);
+const colKeys = col => col.docKeys || (col.docKey ? [col.docKey] : []);
+const colPres = (col, sid) => presenceIn(lessonDocs(colKeys(col), getDoc), sid);
+const presText = { entsch: "fehlte entschuldigt", unentsch: "fehlte unentschuldigt" };
 const fmtAvg = (v, scale) => v == null ? "–" : scale === "punkte" ? v.toFixed(1).replace(".", ",") : v.toFixed(2).replace(".", ",");
 let gb = {}; // Schlüssel "Kürzel|Kurs" → { data, raw, owner, cid, mode: "own"|"live"|"copy", grantBy, grantAt }
 const gKey = (owner, cid) => owner + "|" + cid;
@@ -1650,7 +1743,7 @@ async function resealIfAdminsChanged() {
   for (const [k, b] of Object.entries(gb)) if (b.mode === "own" && (doku.grades[k]?.admins || []).sort().join(",") !== want) await saveBook(k);
 }
 function avgOf(book, sid) {
-  const by = {}; for (const c of book.cols) { const v = gradeNum(book.marks[c.id]?.[sid], book.scale); if (v != null) (by[c.type] ||= []).push(v); }
+  const by = {}; for (const c of book.cols) { const g = book.marks[c.id]?.[sid]; if (!gradeOk(g, colPres(c, sid))) continue; const v = gradeNum(g, book.scale); if (v != null) (by[c.type] ||= []).push(v); }
   const types = Object.keys(by); if (!types.length) return { total: null, by: {} };
   const avg = Object.fromEntries(types.map(t => [t, by[t].reduce((a, b) => a + b, 0) / by[t].length]));
   const w = types.map(t => +(book.weights[t] ?? 1)); const ws = w.reduce((a, b) => a + b, 0);
@@ -1780,7 +1873,7 @@ function renderGrades() {
       <p class="hint">🔒 Verschlüsselt: lesbar nur für Sie${Object.keys(adminPubs()).length ? " und die Administration (" + Object.keys(adminPubs()).join(", ") + ")" : `. <b class="warn">Noch keine Administration eingerichtet: Wenn Sie Ihr Passwort vergessen, sind die Noten verloren.</b>`}. Zelle antippen zum Ändern.</p></div>
     <div class="rep"><div class="rephead"><div><h1>Noten · ${esc(courseName(c))}</h1><div class="hint">${esc(teacher(c?.teacherId)?.name || "")}</div></div><div class="sub">Stand ${deTime(Date.now())}</div></div>
     <div style="overflow:auto"><table class="list gtable"><tr><th>Name</th>${cols.map(x => `<th class="n ${own ? "click" : ""}" ${own ? `data-gcol="${x.id}"` : ""} title="${esc(x.title || "")}">${deDate(x.date).slice(0, 6)}<br><small>${esc(x.type)}</small>${x.title ? `<br><small>${esc(x.title.slice(0, 18))}</small>` : ""}</th>`).join("")}${types.map(t => `<th class="n">Ø ${esc(t)}</th>`).join("")}<th class="n">Ø gesamt</th></tr>
-    ${people.map(s => { const a = avgOf(book, s.id); return `<tr><td>${esc(s.name)}</td>${cols.map(x => `<td class="n ${own ? "gcell" : ""}" ${own ? `data-gc="${x.id}" data-gs="${s.id}"` : ""} title="${esc(book.notes[x.id]?.[s.id] || "")}">${esc(book.marks[x.id]?.[s.id] || "")}${book.notes[x.id]?.[s.id] ? "<sup>✎</sup>" : ""}</td>`).join("")}${types.map(t => `<td class="n">${fmtAvg(a.by[t], book.scale)}</td>`).join("")}<td class="n"><b>${fmtAvg(a.total, book.scale)}</b></td></tr>`; }).join("")}
+    ${people.map(s => { const a = avgOf(book, s.id); return `<tr><td>${esc(s.name)}</td>${cols.map(x => { const g = book.marks[x.id]?.[s.id], pres = g ? colPres(x, s.id) : "da", bad = !gradeOk(g, pres); return `<td class="n ${own ? "gcell" : ""} ${bad ? "gbad" : ""}" ${own ? `data-gc="${x.id}" data-gs="${s.id}"` : ""} title="${esc((bad ? "Zählt nicht: " + (pres === "da" ? "anwesend" : presText[pres]) + ". " : "") + (book.notes[x.id]?.[s.id] || ""))}">${esc(gradeShow(g, book.scale))}${book.notes[x.id]?.[s.id] ? "<sup>✎</sup>" : ""}</td>`; }).join("")}${types.map(t => `<td class="n">${fmtAvg(a.by[t], book.scale)}</td>`).join("")}<td class="n"><b>${fmtAvg(a.total, book.scale)}</b></td></tr>`; }).join("")}
     </table></div>${!cols.length ? `<p class="hint">Noch keine Bewertungen. „+ Bewertung“ oder in einer Stunde unter „Bewertung“ eintragen.</p>` : ""}
     <div class="repfoot">Vertraulich. Noten nur für die Lehrkraft des Kurses.</div></div>`;
 }
@@ -1801,13 +1894,16 @@ function editCol(cid, colId) {
   dlg.showModal();
 }
 function editCell(cid, colId, sid) {
-  const b = myBook(cid), book = b.data, dlg = $("#dlg"), s = student(sid), col = book.cols.find(x => x.id === colId);
+  const b = myBook(cid), book = b.data, dlg = $("#dlg"), s = student(sid), col = book.cols.find(x => x.id === colId), pres = colPres(col, sid);
+  const btn = (v, l, cls = "") => `<button class="tool ${cls} ${book.marks[colId]?.[sid] === v ? "on" : ""}" data-gv="${v}" ${gradeOk(v, pres) ? "" : "disabled"}>${l}</button>`;
   dlg.innerHTML = `<h2>${esc(s?.name)}</h2><p class="hint">${esc(col.type)} ${esc(col.title || "")}, ${deDate(col.date)}</p>
-    <div class="chips">${SCALES[book.scale].map(g => `<button class="tool ${book.marks[colId]?.[sid] === g ? "on" : ""}" data-gv="${g}">${g}</button>`).join("")}<button class="tool" data-gv="n.t.">n.t.</button><button class="tool" data-gv="">–</button></div>
+    ${pres !== "da" ? `<p class="warn">In dieser Stunde ${presText[pres]}. ${pres === "unentsch" ? "Möglich ist nur ⊘ (unentschuldigt gefehlt, zählt als " + (book.scale === "punkte" ? "0 Punkte" : "6") + ")." : "Eine Note ist nicht möglich."}</p>` : ""}
+    <div class="chips">${SCALES[book.scale].map(g => btn(g, g)).join("")}${btn("n.t.", "n.t.")}${btn(UF, gradeShow(UF, book.scale) + " unentsch. gefehlt", "uf")}<button class="tool" data-gv="">–</button></div>
     <label class="hint" style="display:block;margin-top:8px">Bemerkung<input type="text" id="gNote" value="${esc(book.notes[colId]?.[sid] || "")}" style="width:100%"></label>
     <div class="row" style="margin-top:10px"><button data-gv="__keep" class="primary">Fertig</button></div>`;
   dlg.onclick = async e => {
     const v = e.target.closest("[data-gv]")?.dataset.gv; if (v === undefined) return;
+    if (v !== "__keep" && !gradeOk(v, pres)) return;
     if (v !== "__keep") { book.marks[colId] ||= {}; v ? book.marks[colId][sid] = v : delete book.marks[colId][sid]; }
     const n = $("#gNote").value.trim(); book.notes[colId] ||= {}; n ? book.notes[colId][sid] = n : delete book.notes[colId][sid];
     dlg.close(); await saveBook(gKey(ident.short, cid)); renderGrades();
@@ -1818,7 +1914,7 @@ function gradesCsv() {
   const b = gb[gSel] || myBook(gSel.split("|")[1]), book = b.data, c = course(b.cid);
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`, cols = [...book.cols].sort((a, b) => a.date.localeCompare(b.date));
   const lines = [["Name", ...cols.map(x => `${deDate(x.date)} ${x.type} ${x.title || ""}`), "Durchschnitt"].map(q).join(";")];
-  for (const s of membersOf(c)) lines.push([s.name, ...cols.map(x => book.marks[x.id]?.[s.id] || ""), fmtAvg(avgOf(book, s.id).total, book.scale)].map(q).join(";"));
+  for (const s of membersOf(c)) lines.push([s.name, ...cols.map(x => { const g = book.marks[x.id]?.[s.id]; return g === UF ? (book.scale === "punkte" ? "0" : "6") + " (unentsch. gefehlt)" : g || ""; }), fmtAvg(avgOf(book, s.id).total, book.scale)].map(q).join(";"));
   download(`noten-${courseName(c)}-${iso(new Date())}.csv`.replace(/[\/\\ ]/g, "_"), "﻿" + lines.join("\r\n"), "text/csv");
 }
 async function takeOver() {
@@ -2126,7 +2222,7 @@ function readDokuFile(file) {
 const splitKey = s => { const i = s.lastIndexOf("|"); return [s.slice(0, i), s.slice(i + 1)]; };
 // ---------- Ereignisse ----------
 document.addEventListener("click", e => {
-  const t = e.target.closest("button, .card.click, tr.click");
+  const t = e.target.closest("button, .card.click, tr.click, td.gcell, th.click");
   if (!t || t.closest("dialog")) return;
   const act = t.dataset.act;
   if (t.dataset.tab) { tab = t.dataset.tab; render(); return; }
@@ -2145,8 +2241,8 @@ document.addEventListener("click", e => {
   if (t.dataset.tool) { toolClick(t.dataset.tool); return; }
   if (t.dataset.gtool !== undefined) { cur.gtool = cur.gtool === t.dataset.gtool ? null : t.dataset.gtool; renderDoc(); return; }
   if (t.dataset.gpick) { cur.gcol = t.dataset.gpick; renderDoc(); return; }
-  if (t.dataset.gcol) { editCol(gb[gSel].cid, t.dataset.gcol); return; }
-  if (t.dataset.gc) { editCell(gb[gSel].cid, t.dataset.gc, t.dataset.gs); return; }
+  if (t.dataset.gcol) { editCol(gSel.split("|")[1], t.dataset.gcol); return; }
+  if (t.dataset.gc) { editCell(gSel.split("|")[1], t.dataset.gc, t.dataset.gs); return; }
   if (t.dataset.confirmkey) { confirmKey(t.dataset.confirmkey); return; }
   if (t.dataset.grantdel) { const g = sharedGet("grants", t.dataset.grantdel); doku.grants[t.dataset.grantdel] = { ...g, deleted: true, by: ident.short, savedAt: Date.now() }; saveNow(); scheduleSync(300); renderKeys(); return; }
   if (t.dataset.klexc) { const [k, sid] = splitKey(t.dataset.klexc); const a = getDoc(k)?.att?.[sid]; if (a) { setOverride(k, sid, { ...a, exc: true }, "entschuldigt"); renderKl(); } return; }
@@ -2193,7 +2289,18 @@ document.addEventListener("click", e => {
     case "gCsv": gradesCsv(); break;
     case "gPdf": { const old = document.title; document.title = "Noten " + courseName(course(gb[gSel]?.cid)); window.print(); setTimeout(() => document.title = old, 1000); break; }
     case "gTakeOver": takeOver(); break;
-    case "gNewHere": { const type = prompt("Art der Bewertung (" + GRADE_TYPES.join(", ") + "):", "Mündlich"); if (type === null) break; const title = prompt("Titel (freiwillig):", "") || ""; const id = "g" + Math.random().toString(36).slice(2, 8); cur.gbook.cols.push({ id, date: cur.date, type: GRADE_TYPES.find(t => t.toLowerCase() === type.trim().toLowerCase()) || type.trim() || "Sonstiges", title: title.trim(), docKey: cur.keys[0] }); cur.gbook.marks[id] = {}; cur.gcol = id; cur.gtool = null; cur.gchanged = true; changed(); renderDoc(); break; }
+    case "gSuggest": {
+      ensureGBook();
+      if (!cur.gbook.cols.some(c => c.id === cur.gcol && c.type === ORAL)) {
+        const here = cur.gbook.cols.find(c => c.docKey === cur.keys[0] && c.type === ORAL);
+        if (here) cur.gcol = here.id;
+        else { const id = "g" + Math.random().toString(36).slice(2, 8); cur.gbook.cols.push({ id, date: cur.date, type: ORAL, title: "", docKey: cur.keys[0], docKeys: [...cur.keys] }); cur.gbook.marks[id] = {}; cur.gcol = id; cur.gchanged = true; changed(); }
+      }
+      cur.gsugg = suggestOral(cur.gbook, membersOf(cur.block.c));
+      if (!cur.gsugg.length) toast("Alle Anwesenden haben in dieser Stunde schon eine mündliche Note");
+      renderDoc(); break;
+    }
+    case "gNewHere": { const type = prompt("Art der Bewertung (" + GRADE_TYPES.join(", ") + "):", "Mündlich"); if (type === null) break; const title = prompt("Titel (freiwillig):", "") || ""; const id = "g" + Math.random().toString(36).slice(2, 8); cur.gbook.cols.push({ id, date: cur.date, type: GRADE_TYPES.find(t => t.toLowerCase() === type.trim().toLowerCase()) || type.trim() || "Sonstiges", title: title.trim(), docKey: cur.keys[0], docKeys: [...cur.keys] }); cur.gbook.marks[id] = {}; cur.gcol = id; cur.gtool = null; cur.gchanged = true; changed(); renderDoc(); break; }
     case "sickAdd": {
       const v = $("#sickName").value, st = plan.students.find(x => `${x.name} (${klass(x.classId)?.name || ""})` === v);
       if (!st) { toast("Bitte eine Schülerin oder einen Schüler aus der Liste wählen"); break; }
@@ -2260,7 +2367,7 @@ window.addEventListener("beforeunload", e => { saveNow(); if (draftChanged()) { 
 if (me && plan) for (const d of Object.values(doku.docs)) if (!d.by) { d.by = myShort(); d.savedAt ||= Date.now(); }
 saveNow();
 // Testzugang: Ordner ohne Dateiauswahl setzen
-window.__klassenbuch = { useDir: async h => { dir = h; await syncNow(); }, syncNow: () => syncNow() };
+window.__klassenbuch = { useDir: async h => { dir = h; await syncNow(); }, syncNow: () => syncNow(), suggestOral, lessonPres, membersOf, cur: () => cur };
 
 startInterval();
 render();

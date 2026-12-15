@@ -69,6 +69,10 @@ const FAKE_FS = fs.readFileSync(path.resolve(__dirname, "unterricht-test.js"), "
   // MÜL: Noten in einer Stunde eintragen (Note wählen, über Namen ziehen)
   await m.click("[data-tab=me]");
   await m.locator(".card.click").first().click();
+  // Anwesenheit: Kind 4 fehlt unentschuldigt, Kind 5 fehlt entschuldigt
+  const mt = m.locator("#matrix .tile");
+  await m.click("[data-tool=absent]"); await mt.nth(3).click(); await mt.nth(4).click();
+  await m.click("[data-tool=excused]"); await mt.nth(4).click(); await m.click("[data-tool=excused]");
   m.answers.push("Mündlich", "Referat");
   await m.click("[data-act=gNewHere]");
   await m.click('[data-gtool="2"]');
@@ -77,8 +81,39 @@ const FAKE_FS = fs.readFileSync(path.resolve(__dirname, "unterricht-test.js"), "
   const s0 = await box(0), s2 = await box(2);
   await m.mouse.move(s0.x, s0.y); await m.mouse.down(); await m.mouse.move(s2.x, s2.y, { steps: 10 }); await m.mouse.up();
   check(await m.locator("#gmatrix .tile .gr", { hasText: "2" }).count() === 3, "Wischen hat nicht drei Noten gesetzt");
+  check(await g.nth(3).getAttribute("data-gsid") === await mt.nth(3).getAttribute("data-sid"), "Notenmatrix hat eine andere Reihenfolge");
+  // Abwesende bekommen keine Note
+  await g.nth(3).click(); await g.nth(4).click();
+  check(!(await g.nth(3).locator(".gr").textContent()).trim() && !(await g.nth(4).locator(".gr").textContent()).trim(), "Abwesende haben eine Note bekommen");
+  // ⊘ 6 nur bei unentschuldigtem Fehlen
+  await m.click('[data-gtool="uF"]');
+  await g.nth(3).click(); await g.nth(4).click(); await g.nth(0).click();
+  check((await g.nth(3).locator(".gr").textContent()).includes("⊘ 6"), "⊘ 6 bei unentschuldigtem Fehlen nicht gesetzt");
+  check(!(await g.nth(4).locator(".gr").textContent()).trim(), "⊘ 6 bei entschuldigtem Fehlen gesetzt");
+  check((await g.nth(0).locator(".gr").textContent()).trim() === "2", "⊘ 6 bei einem anwesenden Kind gesetzt");
+  // Vorschläge für mündliche Noten: 5 anwesende Kinder ohne Note in dieser Stunde
+  await m.click("[data-act=gSuggest]");
+  const sug = m.locator("#gmatrix .tile.sugg");
+  const nSug = await sug.count(), elig = await m.locator("#gmatrix .tile:not(.gone)").evaluateAll(ts => ts.filter(t => !t.querySelector(".gr").textContent.trim()).length);
+  check(nSug === Math.min(5, elig) && nSug > 0, `Vorschlag hat ${nSug} statt ${Math.min(5, elig)} Kinder`);
+  check(await m.locator("#gmatrix .tile.sugg.gone").count() === 0, "Abwesende wurden vorgeschlagen");
+  check((await m.textContent(".sugg-box")).includes("Vorschlag"), "Vorschlagsbox fehlt");
+  // Gewichtung: Kinder ohne bisherige mündliche Noten kommen fast immer dran
+  const fair = await m.evaluate(() => {
+    const { suggestOral, lessonPres, membersOf, cur } = window.__klassenbuch;
+    const mem = membersOf(cur().block.c).filter(s => lessonPres(s.id) === "da"), few = mem.slice(-2).map(s => s.id);
+    const book = { scale: "noten", weights: {}, cols: [], marks: {}, notes: {} };
+    for (let i = 0; i < 3; i++) { const id = "t" + i; book.cols.push({ id, date: "2026-11-0" + (i + 1), type: "Mündlich" }); book.marks[id] = Object.fromEntries(mem.filter(s => !few.includes(s.id)).map(s => [s.id, "2"])); }
+    let hits = 0; for (let r = 0; r < 100; r++) { const sg = suggestOral(book, mem); hits += few.filter(x => sg.includes(x)).length; }
+    return hits / 200;
+  });
+  check(fair > 0.9, "Kinder ohne mündliche Note werden zu selten vorgeschlagen: " + fair);
+  // Nachträglich als fehlend markiert: die Note wird in der Zusammenfassung als „wird entfernt“ gezeigt
+  await m.click("[data-tool=absent]"); await mt.nth(1).click(); await m.click("[data-tool=absent]");
+  check(await g.nth(1).evaluate(e => e.classList.contains("gbad")), "Note einer fehlenden Person nicht markiert");
   await m.click("[data-act=finish]");
-  check((await m.textContent("#dlg")).includes("Bewertung"), "Noten fehlen in der Zusammenfassung");
+  const sumText = await m.textContent("#dlg");
+  check(sumText.includes("Bewertung") && sumText.includes("⊘ 6") && sumText.includes("wird entfernt"), "Noten fehlen in der Zusammenfassung");
   await m.click("#dlg [data-s=ok]");
   await m.waitForTimeout(500);
   await sync(m);
@@ -91,6 +126,10 @@ const FAKE_FS = fs.readFileSync(path.resolve(__dirname, "unterricht-test.js"), "
   await m.click("[data-tab=grades]");
   await m.selectOption("#gSel", gk);
   check((await m.textContent("#gradesWrap")).includes("Mündlich"), "Notenübersicht zeigt die Bewertung nicht");
+  check(await m.locator("td.gcell", { hasText: "⊘ 6" }).count() === 1 && await m.locator("td.gcell", { hasText: /^2$/ }).count() === 2, "Notenübersicht: ⊘ 6 oder entfernte Note falsch");
+  await m.locator("td.gcell", { hasText: "⊘ 6" }).click();
+  check(await m.locator('#dlg [data-gv="2"][disabled]').count() === 1, "Notendialog erlaubt eine Note bei Fehlen");
+  await m.click('#dlg [data-gv="__keep"]');
 
   // Arbeitsblatt-Import: zwei Ergebnis-PDFs
   const names = await m.evaluate(() => [...document.querySelectorAll(".gtable tr td:first-child")].slice(0, 2).map(td => td.textContent));
