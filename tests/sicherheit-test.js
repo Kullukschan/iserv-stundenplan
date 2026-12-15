@@ -60,7 +60,6 @@ const FAKE_FS = fs.readFileSync(path.resolve(__dirname, "unterricht-test.js"), "
   const schCourse = await a.evaluate(() => { const d = JSON.parse(localStorage.getItem("unterricht-plan-v1")); const t = d.teachers.find(x => x.short === "SCH").id; return d.courses.find(c => c.teacherId === t); });
   const klName = await a.evaluate(() => JSON.parse(localStorage.getItem("unterricht-plan-v1")).classes.map(c => c.name).join(", "));
   await a.fill('[data-klc="KRA"]', klName); await a.dispatchEvent('[data-klc="KRA"]', "change");
-  await a.check('[data-role="vp"][data-rp="KRA"]');
   await a.click("[data-act=saveRoles]");
   await sync(a);
   for (const p of [m, k]) await sync(p);
@@ -223,47 +222,8 @@ const FAKE_FS = fs.readFileSync(path.resolve(__dirname, "unterricht-test.js"), "
     if (await a.locator("#dlg[open]").count()) await a.click("#dlg [data-s=drop]");
     if (i === 999) break;
   }
-  // Vertretungsplanung: nur KRA (Rolle) sieht den Bereich; MÜL fehlt, eine Stunde vertritt SCH, eine entfällt
-  await sync(k); await sync(m); await sync(a);
-  await k.click("[data-tab=me]");
-  check(await k.locator("#vpTabBtn:not([hidden])").count() === 1, "Vertretungsplanung sieht den Reiter nicht");
-  await m.click("[data-tab=me]");
-  check(await m.locator("#vpTabBtn:not([hidden])").count() === 0, "normale Lehrkraft sieht den Reiter Vertretung");
-  // Tag dieser Woche, an dem MÜL mindestens zwei Stunden hat
-  const vday = await k.evaluate(() => { const d = JSON.parse(localStorage.getItem("unterricht-plan-v1")); const t = d.teachers.find(x => x.short === "MÜL").id; const cs = new Set(d.courses.filter(c => c.teacherId === t).map(c => c.id)); const n = [0, 0, 0, 0, 0]; d.lessons.filter(l => cs.has(l.courseId)).forEach(l => n[l.day]++); return n.findIndex(x => x >= 2); });
-  check(vday >= 0, "MÜL hat keinen Tag mit zwei Stunden");
-  const mon = new Date("2026-12-14T12:00"); const vdate = new Date(mon.getTime() + vday * 864e5).toISOString().slice(0, 10);
-  await k.click("[data-tab=vp]");
-  await k.fill("#vpDate", vdate); await k.dispatchEvent("#vpDate", "change");
-  await k.selectOption("#stPerson", "MÜL"); await k.fill("#stFrom", vdate); await k.fill("#stTo", vdate); await k.fill("#stNote", "krank");
-  await k.click("[data-act=staffAdd]");
-  await k.waitForSelector("#vpWrap .vptab");
-  const rowsN = await k.locator("#vpWrap .vptab tr.open").count();
-  check(rowsN >= 2, "betroffene Stunden fehlen: " + rowsN);
-  const freeSCH = await k.locator('#vpWrap [data-vpsub] optgroup[label=frei] option[value="SCH"]').first().count();
-  const subFirst = k.locator("#vpWrap [data-vpsub]").first();
-  const subWho = freeSCH ? "SCH" : await subFirst.locator("optgroup[label=frei] option").first().getAttribute("value");
-  await subFirst.selectOption(subWho);
-  await k.waitForTimeout(300);
-  await k.locator("#vpWrap tr.open [data-vpcancel]").first().click();
-  await k.waitForTimeout(300);
-  check((await k.textContent("#vpWrap")).includes("Frau Müller") && await k.locator("[data-staffdel]").count() === 1, "Abwesenheit nicht in der Liste");
-  check((await k.textContent(".vpprint")).includes("Raum") && (await k.textContent(".vpprint")).includes("Entfall") && (await k.textContent(".vpprint")).includes(subWho), "Vertretungsplan unvollständig");
-  await sync(k);
-  const kvf = JSON.parse(files["klassenbuch/KRA.json"].text);
-  check(Object.keys(kvf.staff || {}).length === 1 && !Object.values(kvf.staff).some(x => JSON.stringify(x).includes("krank")), "Abwesenheit liegt im Klartext im Ordner");
-  // MÜL sieht den Entfall und die Vertretung in Mein Plan; MÜL kann die Abwesenheiten nicht lesen
-  await sync(m); await m.click("[data-tab=others]"); await m.click("[data-tab=me]");
-  for (let i = 0; i < 2 && !(await m.locator(".card.click.cancelled").count()); i++) await m.click("[data-act=nextWeek]");
-  check(await m.locator(".card.click.cancelled").count() >= 1, "Entfall bei MÜL nicht sichtbar");
-  check((await m.textContent("#meWrap")).includes("vertreten durch " + subWho), "Vertretung bei MÜL nicht sichtbar");
-  // die vertretende Lehrkraft hat die Stunde in Mein Plan
-  const sp = subWho === "SCH" ? a : null;
-  if (sp) {
-    await sync(sp); await sp.click("[data-tab=others]"); await sp.click("[data-tab=me]");
-    for (let i = 0; i < 2 && !(await sp.locator(".card.subcard").count()); i++) await sp.click("[data-act=nextWeek]");
-    check(await sp.locator(".card.subcard").count() >= 1 && (await sp.textContent("#meWrap")).includes("Vertretung für MÜL"), "Vertretung erscheint nicht bei SCH");
-  }
+  // Vertretungsplanung gibt es im Klassenbuch nicht (sie liegt in der Stundenplanung)
+  check(await k.locator("[data-tab=vp]").count() === 0, "Klassenbuch hat noch einen Reiter Vertretung");
   check(!errors.length, "Fehler im Browser: " + errors.join(" | "));
   console.log("OK – alle Sicherheits-Prüfungen bestanden");
   await browser.close();

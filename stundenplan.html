@@ -105,6 +105,16 @@
   .tcell input { width: 38px; text-align: center; padding: 2px; border: 1px solid var(--line); border-radius: 4px; }
   .tcell .pm { padding: 0 5px; font-size: 12px; line-height: 18px; border-radius: 4px; }
   .bandsym { font-size: 10.5px; }
+  .vtab { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+  .vtab th, .vtab td { border-bottom: 1px solid var(--line); padding: 6px; text-align: left; vertical-align: top; }
+  .vtab th { background: #f6f7f9; font-size: 12px; }
+  .vtab tr.open td { background: #fff7ed; }
+  .vtab td.act { min-width: 330px; }
+  .vtab .note { width: 100%; margin-top: 4px; }
+  .vp-grid { display: grid; gap: 12px; }
+  .vp-absent { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .vp-absent span { background: #fee2e2; border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 13px; }
+  .vp-sub { color: #0369a1; font-weight: 700; } .vp-ent { color: #b91c1c; font-weight: 700; }
   @media print {
     header, .no-print, .layout > .panel:first-child { display: none !important; }
     .layout { display: block; } body { background: #fff; }
@@ -122,6 +132,7 @@
     <button data-tab="tafel" class="admin-only">Stundentafel</button>
     <button data-tab="rules" class="admin-only">Regeln</button>
     <button data-tab="import" class="admin-only">Import</button>
+    <button data-tab="vp" class="admin-only">Vertretung</button>
   </div>
   <span class="spacer"></span>
   <span class="role" id="roleBox"></span>
@@ -287,6 +298,25 @@
       <textarea id="impText" placeholder="Kürzel;Name&#10;MÜL;Frau Müller&#10;SCH;Herr Schmidt"></textarea>
       <div class="row"><button class="primary" id="btnImport">Importieren</button><span id="impMsg" class="msg"></span></div>
       <p class="hint">Bei Kursen mehrere Klassen mit Leerzeichen oder „/“ trennen, z. B. <code>Sport;KRA;7a/7b;3</code>. Die Lehrkraft wird über das Kürzel zugeordnet. Ein Kurs nutzt das Zeitraster der Abteilung seiner ersten Klasse.</p>
+    </div>
+  </section>
+
+  <!-- VERTRETUNG -->
+  <section id="tab-vp" hidden>
+    <div class="vp-grid">
+      <div class="panel no-print">
+        <div class="row"><h2 style="margin:0">Vertretungsplanung</h2><span class="spacer"></span>
+          <button id="vpPrev">◀</button><input type="date" id="vpDate"><button id="vpNext">▶</button><button id="vpToday">Heute</button></div>
+        <p class="hint">Nur im Admin-Modus. Abwesenheiten bleiben in diesem Browser und gehen nicht in die Plandatei. Ins Klassenbuch geht nur der fertige Vertretungsplan (Knopf unten).</p>
+      </div>
+      <div class="panel no-print">
+        <h2>Wer fehlt?</h2>
+        <div class="row"><select id="vpPerson"></select><input type="text" id="vpOther" placeholder="oder andere Person, z. B. Schulsozialarbeit" style="min-width:230px">
+          <label>bis <input type="date" id="vpTo"></label><input type="text" id="vpReason" placeholder="Hinweis, z. B. Fortbildung"><button class="primary" id="vpAddAbs">Eintragen</button></div>
+        <div id="vpAbsent" class="vp-absent"></div>
+      </div>
+      <div class="panel" id="vpLessons"></div>
+      <div class="panel" id="vpOut"></div>
     </div>
   </section>
 </main>
@@ -1930,14 +1960,105 @@ $("#dataGrid").addEventListener("click", async e => {
   if (e.target.id === "pwClear") { if (!confirmDelete(e.target)) return; snapshot(); delete data.adminHash; persist(); renderRole(); renderData(); }
 });
 
+// ---------- Vertretungsplanung ----------
+// Getrennt von der Plandatei: Abwesenheiten und Regelungen bleiben in diesem Browser.
+// Für das Klassenbuch wird je Tag eine Datei vertretung-JJJJ-MM-TT.json erzeugt.
+const VP_KEY = "stundenplaner-vertretung-v1";
+let vpData = (() => { try { return JSON.parse(localStorage.getItem(VP_KEY)) || {}; } catch { return {}; } })();
+vpData.absent ||= []; vpData.days ||= {};
+let vpDate = "";
+const isoD = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const hhmm = t => { const m = toMin(t); return pad(Math.floor(m / 60)) + ":" + pad(m % 60); };
+const deD = s => s.split("-").reverse().join(".");
+const DAY_FULL = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag"];
+const vpSave = () => localStorage.setItem(VP_KEY, JSON.stringify(vpData));
+const dayIdxOf = date => (new Date(date + "T12:00").getDay() + 6) % 7;
+const vpAbsentOn = date => vpData.absent.filter(a => date >= a.from && date <= a.to);
+function vpLessonsOn(date) {
+  const di = dayIdxOf(date); if (di > 4) return [];
+  return data.lessons.filter(l => l.day === di).map(l => { const s = slotOf(l), c = course(l.courseId); return s && c ? { l, c, s, f: toMin(s.from), t: toMin(s.to), key: c.id + "|" + hhmm(s.from) } : null; }).filter(Boolean).sort((a, b) => a.f - b.f);
+}
+function vpFree(date, x, absentIds) {
+  const day = vpData.days[date]?.entries || {}, ls = vpLessonsOn(date);
+  const busy = new Set(ls.filter(o => o.f < x.t && x.f < o.t).map(o => o.c.teacherId));
+  for (const ev of data.events.filter(e => e.day === dayIdxOf(date) && toMin(e.from) < x.t && x.f < toMin(e.to))) (ev.teacherIds || []).forEach(id => busy.add(id));
+  for (const [k, e] of Object.entries(day)) { const o = ls.find(y => y.key === k); if (e.type === "vertretung" && o && o.f < x.t && x.f < o.t) busy.add(e.sub); }
+  const count = {}; Object.values(day).forEach(e => { if (e.type === "vertretung") count[e.sub] = (count[e.sub] || 0) + 1; });
+  const all = data.teachers.filter(t => !absentIds.has(t.id)).sort((a, b) => a.short.localeCompare(b.short, "de"));
+  return { free: all.filter(t => !busy.has(t.id)).sort((a, b) => (count[a.id] || 0) - (count[b.id] || 0)), other: all.filter(t => busy.has(t.id)), count };
+}
+function renderVp() {
+  if (!vpDate) vpDate = isoD(new Date());
+  $("#vpDate").value = vpDate; $("#vpTo").value ||= vpDate;
+  $("#vpPerson").innerHTML = `<option value="">Lehrkraft wählen …</option>` + [...data.teachers].sort((a, b) => a.short.localeCompare(b.short, "de")).map(t => `<option value="${t.id}">${esc(t.short)} – ${esc(t.name || "")}</option>`).join("");
+  const abs = vpAbsentOn(vpDate), absentIds = new Set(abs.map(a => a.teacherId).filter(Boolean));
+  $("#vpAbsent").innerHTML = abs.length ? abs.map(a => `<span>${esc(a.teacherId ? (teacher(a.teacherId)?.short || "?") + " – " + (teacher(a.teacherId)?.name || "") : a.name)}${a.note ? " · " + esc(a.note) : ""} <span class="hint">${a.from === a.to ? "" : deD(a.from) + "–" + deD(a.to)}</span> <button class="small" data-vpabsdel="${a.id}" title="entfernen">✕</button></span>`).join("") : `<span class="hint" style="background:none">Für ${deD(vpDate)} ist niemand als abwesend eingetragen.</span>`;
+  const di = dayIdxOf(vpDate), day = vpData.days[vpDate]?.entries || {}, ls = vpLessonsOn(vpDate);
+  const aff = ls.filter(x => absentIds.has(x.c.teacherId));
+  const open = aff.filter(x => !day[x.key]).length;
+  $("#vpLessons").innerHTML = di > 4 ? `<h2>Wochenende</h2>` : `<h2>${DAY_FULL[di]}, ${deD(vpDate)}: betroffene Stunden ${aff.length ? `<span class="hint">(${open} offen)</span>` : ""}</h2>` + (aff.length ? `<table class="vtab"><tr><th>Std.</th><th>Kurs</th><th>Lehrkraft</th><th>Regelung</th><th class="no-print"></th></tr>${aff.map(x => {
+    const e = day[x.key], { free, other, count } = vpFree(vpDate, x, absentIds);
+    const st = e ? (e.type === "entfall" ? `<span class="vp-ent">🚫 Entfall</span>` : `<span class="vp-sub">🔁 ${esc(teacher(e.sub)?.short || "?")}</span> ${esc(teacher(e.sub)?.name || "")}`) : `<span class="msg bad">offen</span>`;
+    return `<tr class="${e ? "" : "open"}"><td>${esc(x.s.label)}.<br><span class="hint">${x.s.from}–${x.s.to}</span></td><td><b>${esc(courseLabel(x.c))}</b><br><span class="hint">Raum ${esc(room(x.l.roomId || x.c.roomId)?.name || "–")}</span></td><td>${esc(teacher(x.c.teacherId)?.short || "")}</td><td>${st}</td>
+      <td class="act no-print"><div class="row"><select data-vpsub="${esc(x.key)}"><option value="">Vertretung durch …</option><optgroup label="frei">${free.map(t => `<option value="${t.id}" ${e?.sub === t.id ? "selected" : ""}>${esc(t.short)} – ${esc(t.name || "")}${count[t.id] ? ` (${count[t.id]} heute)` : ""}</option>`).join("")}</optgroup><optgroup label="hat zu der Zeit Unterricht">${other.map(t => `<option value="${t.id}" ${e?.sub === t.id ? "selected" : ""}>${esc(t.short)} – ${esc(t.name || "")}</option>`).join("")}</optgroup></select>
+        <button data-vpent="${esc(x.key)}">🚫 Entfall</button>${e ? `<button data-vpdel="${esc(x.key)}">zurücknehmen</button>` : ""}</div>
+        <input type="text" class="note" data-vpnote="${esc(x.key)}" value="${esc(e?.note || "")}" placeholder="Hinweis, z. B. Aufgaben liegen im Fach"></td></tr>`;
+  }).join("")}</table>` : `<p class="hint">${abs.length ? "Die abwesenden Personen haben an diesem Tag keinen Unterricht im Plan." : "Erst oben eintragen, wer fehlt."}</p>`);
+  const rows = ls.filter(x => day[x.key]).map(x => ({ x, e: day[x.key] }));
+  $("#vpOut").innerHTML = `<div class="row"><h2 style="margin:0">Vertretungsplan ${di <= 4 ? DAY_FULL[di] + ", " : ""}${deD(vpDate)}</h2><span class="spacer"></span>
+      <button class="no-print" id="vpPrint">Drucken</button><button class="primary no-print" id="vpExport" ${rows.length || vpData.days[vpDate] ? "" : "disabled"}>⤓ Für das Klassenbuch exportieren</button></div>
+    ${rows.length ? `<table class="vtab"><tr><th>Std.</th><th>Klasse</th><th>Fach</th><th>statt</th><th>Vertretung</th><th>Raum</th><th>Hinweis</th></tr>${rows.map(({ x, e }) => `<tr><td>${esc(x.s.label)}. ${x.s.from}</td><td>${esc(x.c.classIds.map(id => klass(id)?.name || "?").join("/"))}</td><td>${esc(x.c.subject)}</td><td>${esc(teacher(x.c.teacherId)?.short || "")}</td><td><b>${e.type === "entfall" ? "🚫 Entfall" : esc(teacher(e.sub)?.short || "?")}</b></td><td>${esc(room(x.l.roomId || x.c.roomId)?.name || "")}</td><td>${esc(e.note || "")}</td></tr>`).join("")}</table>` : `<p class="hint">Noch keine Vertretungen oder Entfälle für diesen Tag.</p>`}
+    <p class="hint no-print">„Für das Klassenbuch exportieren“ speichert <code>vertretung-${vpDate}.json</code>. Diese Datei in den gemeinsamen Ordner neben die Plandatei legen: Das Klassenbuch übernimmt sie beim nächsten Abgleich. Die vertretende Lehrkraft sieht die Stunde dann in „Mein Plan“, Entfall erscheint bei allen. Gründe der Abwesenheit stehen nicht in der Datei.</p>
+    ${vpData.days[vpDate]?.exportedAt ? `<p class="hint no-print">Zuletzt exportiert: ${new Date(vpData.days[vpDate].exportedAt).toLocaleString("de-DE")}${vpData.days[vpDate].changedAt > vpData.days[vpDate].exportedAt ? ` <b class="msg bad">seitdem geändert, bitte neu exportieren</b>` : ""}</p>` : ""}`;
+}
+function vpSet(key, entry) {
+  const d = vpData.days[vpDate] ||= { entries: {} };
+  if (entry) d.entries[key] = entry; else delete d.entries[key];
+  d.changedAt = Date.now(); vpSave(); renderVp();
+}
+function vpExport() {
+  const day = vpData.days[vpDate]?.entries || {}, ls = vpLessonsOn(vpDate);
+  const entries = ls.filter(x => day[x.key]).map(x => { const e = day[x.key]; return { courseId: x.c.id, from: hhmm(x.s.from), to: hhmm(x.s.to), label: x.s.label, roomId: x.l.roomId || x.c.roomId || "", type: e.type, sub: e.type === "vertretung" ? teacher(e.sub)?.short || "" : "", note: e.note || "", statt: teacher(x.c.teacherId)?.short || "" }; });
+  const out = { app: "vertretung", version: 1, date: vpDate, createdAt: Date.now(), entries };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: "application/json" }));
+  a.download = `vertretung-${vpDate}.json`; a.click(); URL.revokeObjectURL(a.href);
+  (vpData.days[vpDate] ||= { entries: {} }).exportedAt = out.createdAt; vpSave(); renderVp();
+}
+$("#tab-vp").addEventListener("click", e => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.id === "vpPrev" || t.id === "vpNext") { const d = new Date(vpDate + "T12:00"); d.setDate(d.getDate() + (t.id === "vpNext" ? 1 : -1)); if (d.getDay() === 6) d.setDate(d.getDate() + (t.id === "vpNext" ? 2 : -1)); if (d.getDay() === 0) d.setDate(d.getDate() + (t.id === "vpNext" ? 1 : -2)); vpDate = isoD(d); $("#vpTo").value = vpDate; renderVp(); return; }
+  if (t.id === "vpToday") { vpDate = isoD(new Date()); $("#vpTo").value = vpDate; renderVp(); return; }
+  if (t.id === "vpAddAbs") {
+    const tid = $("#vpPerson").value, other = $("#vpOther").value.trim();
+    if (!tid && !other) { alert("Bitte eine Lehrkraft wählen oder einen Namen eintragen."); return; }
+    const to = $("#vpTo").value && $("#vpTo").value >= vpDate ? $("#vpTo").value : vpDate;
+    vpData.absent.push({ id: uid("a"), teacherId: tid || "", name: tid ? "" : other, from: vpDate, to, note: $("#vpReason").value.trim() });
+    const old = isoD(new Date(Date.now() - 120 * 864e5)); vpData.absent = vpData.absent.filter(a => a.to >= old);
+    for (const d of Object.keys(vpData.days)) if (d < old) delete vpData.days[d];
+    $("#vpOther").value = ""; $("#vpReason").value = ""; vpSave(); renderVp(); return;
+  }
+  if (t.dataset.vpabsdel) { vpData.absent = vpData.absent.filter(a => a.id !== t.dataset.vpabsdel); vpSave(); renderVp(); return; }
+  if (t.dataset.vpent) { vpSet(t.dataset.vpent, { type: "entfall", note: document.querySelector(`[data-vpnote="${CSS.escape(t.dataset.vpent)}"]`)?.value.trim() || "" }); return; }
+  if (t.dataset.vpdel) { vpSet(t.dataset.vpdel, null); return; }
+  if (t.id === "vpPrint") { window.print(); return; }
+  if (t.id === "vpExport") { vpExport(); return; }
+});
+$("#tab-vp").addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "vpDate") { vpDate = t.value || isoD(new Date()); $("#vpTo").value = vpDate; renderVp(); return; }
+  if (t.dataset.vpsub !== undefined && t.value) { vpSet(t.dataset.vpsub, { type: "vertretung", sub: t.value, note: document.querySelector(`[data-vpnote="${CSS.escape(t.dataset.vpsub)}"]`)?.value.trim() || "" }); return; }
+  if (t.dataset.vpnote !== undefined) { const d = vpData.days[vpDate]?.entries?.[t.dataset.vpnote]; if (d) { d.note = t.value.trim(); vpData.days[vpDate].changedAt = Date.now(); vpSave(); renderVp(); } }
+});
+
 // ---------- Reiter ----------
-const TABS = ["plan", "data", "raster", "tafel", "rules", "import"];
+const TABS = ["plan", "data", "raster", "tafel", "rules", "import", "vp"];
 function showTab(name) {
   document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
   TABS.forEach(t => $("#tab-" + t).hidden = t !== name);
 }
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { showTab(b.dataset.tab); renderAll(); });
-function renderAll() { render(); renderData(); renderRaster(); renderTafel(); renderRules(); fillEventForm(editingEvent && byId(data.events, editingEvent)); }
+function renderAll() { render(); renderData(); renderRaster(); renderTafel(); renderRules(); if (!$("#tab-vp").hidden) renderVp(); fillEventForm(editingEvent && byId(data.events, editingEvent)); }
 
 persist(false);
 renderRole();
