@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mein Unterricht – Stundenpläne und Dokumentation</title>
+<style>
+:root { --bg:#f4f6f9; --panel:#fff; --line:#dde3ea; --ink:#1f2933; --muted:#677788; --accent:#2563eb; --accent-soft:#dbe7ff;
+  --abs:#ef4444; --late:#f59e0b; --left:#8b5cf6; --ok:#16a34a; --sel:#2563eb; }
+* { box-sizing:border-box; }
+html, body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+button, select, input, textarea { font:inherit; color:inherit; }
+button { border:1px solid var(--line); background:#fff; border-radius:10px; padding:8px 12px; cursor:pointer; min-height:40px; }
+button:hover { background:#f1f4f8; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+button.primary:hover { background:#1d4ed8; }
+button.ghost { border-color:transparent; background:transparent; }
+select, input[type=text], input[type=search], input[type=number], textarea { border:1px solid var(--line); border-radius:10px; padding:8px 10px; background:#fff; min-height:40px; }
+textarea { width:100%; resize:vertical; }
+header { position:sticky; top:0; z-index:20; background:#fff; border-bottom:1px solid var(--line); padding:8px 14px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+header h1 { font-size:17px; margin:0 12px 0 0; white-space:nowrap; }
+nav.tabs { display:flex; gap:4px; flex-wrap:wrap; }
+nav.tabs button { border:none; background:transparent; border-radius:999px; }
+nav.tabs button.on { background:var(--accent-soft); color:#1e40af; font-weight:600; }
+.spacer { flex:1; }
+main { padding:14px; max-width:1400px; margin:0 auto; }
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:14px; }
+.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.hint { color:var(--muted); font-size:13px; }
+h2 { font-size:17px; margin:0 0 10px; }
+.weekbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+.weekbar .label { font-weight:600; min-width:210px; text-align:center; }
+.daytabs { display:none; gap:4px; margin-bottom:8px; }
+.daytabs button { flex:1; padding:6px 0; }
+.daytabs button.on { background:var(--accent-soft); border-color:#9db8f5; font-weight:600; }
+
+/* Wochenplan mit Zeitachse */
+.week { display:grid; grid-template-columns:48px repeat(5, 1fr); gap:6px; }
+.week .dayhead { text-align:center; font-weight:600; padding:6px 0; border-radius:10px; }
+.week .dayhead small { display:block; font-weight:400; color:var(--muted); }
+.week .dayhead.today { background:var(--accent-soft); color:#1e40af; }
+.week .axis, .week .col { position:relative; }
+.week .col { background:#fff; border:1px solid var(--line); border-radius:12px; }
+.week .col.today { border-color:#9db8f5; box-shadow:0 0 0 2px var(--accent-soft); }
+.axis span { position:absolute; right:4px; font-size:11px; color:var(--muted); transform:translateY(-50%); }
+.card { position:absolute; left:3px; right:3px; border-radius:9px; padding:4px 7px; font-size:13px; overflow:hidden; border:1px solid rgba(0,0,0,.08); line-height:1.25; }
+.card b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.card .meta { font-size:12px; color:#3b4652; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.card.click { cursor:pointer; }
+.card.click:hover { outline:2px solid var(--accent); }
+.card.ev { background:repeating-linear-gradient(135deg,#eceff3 0 6px,#e3e7ec 6px 12px); font-style:italic; }
+.card .state { position:absolute; top:3px; right:5px; font-size:13px; }
+.card.dbl { border-left:5px solid rgba(0,0,0,.35); }
+.empty { padding:30px; text-align:center; color:var(--muted); }
+
+/* Dokumentation */
+#doc { position:fixed; inset:0; z-index:50; background:rgba(15,23,42,.45); display:flex; justify-content:flex-end; }
+#doc[hidden] { display:none; }
+#doc .sheet { width:min(980px, 100%); height:100%; background:var(--bg); overflow:auto; padding:0 0 30px; }
+#doc .sheethead { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); padding:10px 14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+#doc .sheethead h2 { margin:0; }
+#doc .body { padding:14px; }
+.seg { display:inline-flex; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:#fff; }
+.seg button { border:none; border-radius:0; min-height:38px; }
+.seg button.on { background:var(--accent); color:#fff; }
+.fields { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.fields label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--muted); }
+.fields .wide { grid-column:1 / -1; }
+.quick { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.quick button { min-height:32px; padding:4px 10px; font-size:13px; border-radius:999px; }
+
+.tools { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+.tool { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:6px 12px; min-height:42px; user-select:none; }
+.tool .ic { font-size:18px; }
+.tool.on { outline:3px solid var(--accent); background:var(--accent-soft); }
+.tool.t-absent { border-color:#fecaca; } .tool.t-late { border-color:#fde68a; } .tool.t-left { border-color:#ddd6fe; } .tool.t-present { border-color:#bbf7d0; }
+.mins { display:inline-flex; gap:4px; align-items:center; font-size:13px; color:var(--muted); }
+.mins button { min-height:32px; padding:2px 8px; border-radius:8px; }
+.mins button.on { background:var(--late); color:#fff; border-color:var(--late); }
+.helpline { font-size:13px; color:var(--muted); margin:2px 0 8px; }
+
+.matrix { display:grid; grid-template-columns:repeat(auto-fill, minmax(128px, 1fr)); gap:6px; touch-action:none; user-select:none; -webkit-user-select:none; }
+.tile { position:relative; background:#fff; border:2px solid var(--line); border-radius:12px; padding:8px 8px 6px; min-height:62px; cursor:pointer; transition:background .08s; }
+.tile .nm { font-weight:600; font-size:14px; line-height:1.15; pointer-events:none; }
+.tile .ln { font-size:12px; color:var(--muted); pointer-events:none; }
+.tile .badges { margin-top:3px; font-size:15px; min-height:18px; pointer-events:none; line-height:1.1; }
+.tile .st { position:absolute; top:5px; right:6px; font-size:11px; font-weight:700; padding:1px 6px; border-radius:999px; color:#fff; pointer-events:none; }
+.tile.absent { background:#fee2e2; border-color:#fca5a5; } .tile.absent .st { background:var(--abs); }
+.tile.late { background:#fef3c7; border-color:#fcd34d; } .tile.late .st { background:var(--late); }
+.tile.left { background:#ede9fe; border-color:#c4b5fd; } .tile.left .st { background:var(--left); }
+.tile.sel { border-color:var(--sel); box-shadow:0 0 0 3px #93c5fd; }
+.tile.flash { background:#dbeafe; }
+.counts { display:flex; flex-wrap:wrap; gap:12px; font-size:13px; color:var(--muted); margin-top:8px; }
+.counts b { color:var(--ink); }
+.saved { font-size:13px; color:var(--ok); }
+
+table.list { border-collapse:collapse; width:100%; font-size:14px; background:#fff; }
+table.list th, table.list td { border-bottom:1px solid var(--line); padding:7px 8px; text-align:left; vertical-align:top; }
+table.list th { background:#f7f9fb; font-weight:600; position:sticky; top:0; }
+table.list td.n, table.list th.n { text-align:center; }
+table.list tr.click { cursor:pointer; } table.list tr.click:hover td { background:#f5f8ff; }
+.pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; background:#eef2f7; margin:1px 2px 1px 0; }
+.pill.abs { background:#fee2e2; } .pill.late { background:#fef3c7; } .pill.left { background:#ede9fe; }
+dialog { border:none; border-radius:16px; padding:18px; max-width:420px; width:92%; box-shadow:0 20px 60px rgba(0,0,0,.3); }
+dialog::backdrop { background:rgba(15,23,42,.4); }
+.toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#1f2933; color:#fff; padding:10px 16px; border-radius:12px; z-index:100; font-size:14px; }
+.membergrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px,1fr)); gap:4px; max-height:50vh; overflow:auto; margin:8px 0; }
+.membergrid label { display:flex; gap:6px; align-items:center; padding:4px; }
+
+@media (max-width: 760px) {
+  main { padding:8px; }
+  .daytabs { display:flex; }
+  .week { grid-template-columns:42px 1fr; }
+  .week .dayhead, .week .col { display:none; }
+  .week .dayhead.show, .week .col.show { display:block; }
+  .fields { grid-template-columns:1fr; }
+  .matrix { grid-template-columns:repeat(auto-fill, minmax(100px, 1fr)); }
+  .tile { min-height:56px; padding:6px; }
+  header { position:static; }
+  header h1 { font-size:15px; }
+}
+@media print { header, .weekbar, .daytabs, .no-print { display:none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>📘 Mein Unterricht</h1>
+  <nav class="tabs" id="tabs">
+    <button data-tab="me" class="on">Mein Plan</button>
+    <button data-tab="others">Pläne ansehen</button>
+    <button data-tab="stats">Auswertung</button>
+    <button data-tab="data">Daten</button>
+  </nav>
+  <span class="spacer"></span>
+  <label class="hint">Ich bin <select id="meSel"></select></label>
+</header>
+
+<main>
+  <section id="tab-me">
+    <div id="noPlan" class="panel" hidden>
+      <h2>Stundenplan laden</h2>
+      <p>Bitte die Plandatei aus der Stundenplanung öffnen (<code>stundenplan-daten-….json</code>, liegt z. B. im IServ-Gruppenordner).</p>
+      <div class="row"><button class="primary" data-act="loadPlan">Plandatei öffnen</button><span class="hint">oder die Datei hierher ziehen</span></div>
+    </div>
+    <div id="meWrap"></div>
+  </section>
+
+  <section id="tab-others" hidden>
+    <div class="panel no-print">
+      <div class="row">
+        <div class="seg" id="otherKind">
+          <button data-kind="teacher" class="on">Lehrkräfte</button>
+          <button data-kind="class">Klassen</button>
+          <button data-kind="student">Schüler:innen</button>
+        </div>
+        <input type="search" id="otherSearch" placeholder="Name suchen …" list="otherList" style="min-width:240px">
+        <datalist id="otherList"></datalist>
+        <select id="otherSel" style="min-width:220px"></select>
+      </div>
+      <div id="myStudents" class="row" style="margin-top:8px"></div>
+    </div>
+    <div id="otherWrap"></div>
+  </section>
+
+  <section id="tab-stats" hidden>
+    <div class="panel no-print">
+      <div class="row">
+        <label>Kurs <select id="statCourse"></select></label>
+        <label>Zeitraum <select id="statRange"><option value="all">alles</option><option value="30">letzte 30 Tage</option><option value="90">letzte 90 Tage</option></select></label>
+        <button data-act="statCsv">Als CSV (Excel)</button>
+        <button data-act="members">Kursliste anpassen</button>
+      </div>
+      <p class="hint">Fehlstunden zählen Unterrichtsstunden (eine Doppelstunde = 2). Ein Klick auf eine Zeile zeigt die einzelnen Einträge.</p>
+    </div>
+    <div id="statWrap"></div>
+  </section>
+
+  <section id="tab-data" hidden>
+    <div class="panel">
+      <h2>Stundenplan</h2>
+      <p id="planInfo" class="hint"></p>
+      <div class="row"><button class="primary" data-act="loadPlan">Neue Plandatei öffnen</button></div>
+      <p class="hint">Die Plandatei kommt aus der Stundenplanung (Knopf „Speichern“ dort). Sie wird nur gelesen, nie verändert.</p>
+    </div>
+    <div class="panel">
+      <h2>Meine Dokumentation sichern</h2>
+      <p class="hint">Die Einträge (Themen, Fehlzeiten, Auffälligkeiten) werden in diesem Browser gespeichert. Bitte regelmäßig als Datei sichern und in den eigenen IServ-Ordner legen, z. B. am Ende jeder Woche. Beim Wechsel auf ein anderes Gerät dort „Sicherung einlesen“.</p>
+      <p id="backupInfo" class="hint"></p>
+      <div class="row">
+        <button class="primary" data-act="export">Sicherung speichern</button>
+        <button data-act="import">Sicherung einlesen</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Auffälligkeiten anpassen</h2>
+      <p class="hint">Diese Knöpfe erscheinen in der Dokumentation. Symbol und Bezeichnung lassen sich ändern, eigene hinzufügen.</p>
+      <div id="tagEdit"></div>
+      <div class="row" style="margin-top:8px"><button data-act="addTag">+ Auffälligkeit</button><button data-act="resetTags">Standard wiederherstellen</button></div>
+    </div>
+    <div class="panel">
+      <h2>Alles löschen</h2>
+      <p class="hint">Löscht die Dokumentation in diesem Browser (vorher sichern!).</p>
+      <button data-act="wipe">Dokumentation in diesem Browser löschen</button>
+    </div>
+  </section>
+</main>
+
+<div id="doc" hidden><div class="sheet" id="docSheet"></div></div>
+
+<dialog id="dlg"></dialog>
+<input type="file" id="filePlan" accept=".json,application/json" hidden>
+<input type="file" id="fileDoku" accept=".json,application/json" hidden>
+
+<script>
+(() => {
+"use strict";
+
+// ---------- Hilfen ----------
+const PLAN_KEY = "unterricht-plan-v1", DOKU_KEY = "unterricht-doku-v1", ME_KEY = "unterricht-ich";
+const DAYS = ["Mo", "Di", "Mi", "Do", "Fr"], DAY_NAMES = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag"];
+const PALETTE = ["#cfe0ff", "#ffe1c7", "#d6f2d8", "#f7d4e7", "#e5dcff", "#fff1b8", "#cdeff2", "#f2d6cc", "#dfe8c8", "#e8e8e8"];
+const PX = 1.1; // Pixel pro Minute
+const DOUBLE_GAP = 20; // höchstens so viele Minuten Pause zwischen zwei Stunden einer Doppelstunde
+const DEFAULT_TAGS = [
+  { id: "stoert", icon: "🗣️", label: "Stört" },
+  { id: "regel", icon: "⚠️", label: "Regelverstoß" },
+  { id: "muetze", icon: "🧢", label: "Mütze/Kappe" },
+  { id: "handy", icon: "📱", label: "Handy" },
+  { id: "material", icon: "🎒", label: "Material fehlt" },
+  { id: "ha", icon: "📝", label: "HA fehlt" },
+  { id: "positiv", icon: "⭐", label: "Positiv" }
+];
+const ATT = { absent: { icon: "✗", label: "Fehlt", short: "F" }, late: { icon: "⏰", label: "Verspätet", short: "V" }, left: { icon: "↩", label: "Früher gegangen", short: "G" } };
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const pad = n => String(n).padStart(2, "0");
+const toMin = t => { const [h, m] = String(t || "").split(":").map(Number); return Number.isFinite(h) ? h * 60 + (m || 0) : NaN; };
+const fmt = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const deDate = s => { const [y, m, d] = s.split("-"); return `${d}.${m}.${y}`; };
+const mondayOf = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const wd = (x.getDay() + 6) % 7; x.setDate(x.getDate() - wd); return x; };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const kw = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const dn = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - dn); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
+const colorOf = s => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; };
+function toast(msg) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.append(t); setTimeout(() => t.remove(), 2600); }
+const load = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
+
+// ---------- Zustand ----------
+let plan = load(PLAN_KEY, null);
+let doku = load(DOKU_KEY, null) || { version: 1, docs: {}, members: {}, tags: structuredClone(DEFAULT_TAGS), lastExport: null };
+doku.docs ||= {}; doku.members ||= {}; doku.tags ||= structuredClone(DEFAULT_TAGS);
+let me = localStorage.getItem(ME_KEY) || "";
+let week = mondayOf(new Date());
+let dayIdx = Math.min(4, (new Date().getDay() + 6) % 7);
+let tab = "me";
+let other = { kind: "teacher", id: "" };
+let saveTimer = null;
+
+function saveDoku() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { localStorage.setItem(DOKU_KEY, JSON.stringify(doku)); const s = $("#savedNote"); if (s) { s.textContent = "✓ gespeichert"; } }, 250); }
+function saveNow() { clearTimeout(saveTimer); localStorage.setItem(DOKU_KEY, JSON.stringify(doku)); }
+
+// ---------- Plandaten lesen ----------
+const byId = (arr, id) => (arr || []).find(x => x.id === id);
+const teacher = id => byId(plan.teachers, id), klass = id => byId(plan.classes, id), room = id => byId(plan.rooms, id), course = id => byId(plan.courses, id);
+const subjectShort = name => (plan.subjects || []).find(s => s.name === name)?.short || name;
+const classNames = c => c.classIds.map(id => klass(id)?.name).filter(Boolean).join("/");
+function slotOf(l) {
+  const dep = byId(plan.departments, l.deptId);
+  return dep?.days?.[l.day]?.find(s => s.id === l.slotId) || null;
+}
+const sortName = s => { const p = s.name.trim().split(/\s+/); return (p.length > 1 ? p[p.length - 1] + " " + p.slice(0, -1).join(" ") : s.name).toLowerCase(); };
+// Schüler eines Kurses: eigene Kursliste der Lehrkraft > Kursliste aus der Planung > alle Schüler der Klassen
+function membersOf(c) {
+  const ids = doku.members[c.id] || c.studentIds;
+  const list = ids ? ids.map(id => byId(plan.students, id)).filter(Boolean) : plan.students.filter(s => c.classIds.includes(s.classId));
+  return list.sort((a, b) => sortName(a).localeCompare(sortName(b), "de"));
+}
+const courseHasStudent = (c, s) => (c.studentIds ? c.studentIds.includes(s.id) : c.classIds.includes(s.classId));
+
+// Alle Stunden als Einträge mit Uhrzeit
+function allItems() {
+  const out = [];
+  for (const l of plan.lessons || []) {
+    const c = course(l.courseId), s = slotOf(l);
+    if (!c || !s) continue;
+    out.push({ kind: "lesson", l, c, day: l.day, from: toMin(s.from), to: toMin(s.to), label: s.label, roomId: l.roomId || c.roomId, band: l.bandId ? byId(plan.bands, l.bandId) : null });
+  }
+  for (const e of plan.events || []) {
+    out.push({ kind: "event", e, day: e.day, from: toMin(e.from), to: toMin(e.to), roomId: e.roomId });
+  }
+  return out;
+}
+function itemsFor(kind, id) {
+  if (!plan || !id) return [];
+  const st = kind === "student" ? byId(plan.students, id) : null;
+  return allItems().filter(it => {
+    if (it.kind === "event") {
+      if (kind === "teacher") return (it.e.teacherIds || []).includes(id);
+      if (kind === "class") return (it.e.classIds || []).includes(id);
+      if (kind === "student") return st && (it.e.classIds || []).includes(st.classId);
+      return false;
+    }
+    if (kind === "teacher") return it.c.teacherId === id;
+    if (kind === "class") return it.c.classIds.includes(id);
+    if (kind === "student") return st && courseHasStudent(it.c, st);
+    return false;
+  });
+}
+// Aufeinanderfolgende Stunden desselben Kurses am selben Tag zu Blöcken (Doppelstunden) zusammenfassen
+function blocksOf(items) {
+  const lessons = items.filter(i => i.kind === "lesson").sort((a, b) => a.day - b.day || a.from - b.from);
+  const blocks = [];
+  for (const it of lessons) {
+    const prev = blocks[blocks.length - 1], last = prev?.items[prev.items.length - 1];
+    if (last && last.c.id === it.c.id && last.day === it.day && it.from >= last.to && it.from - last.to <= DOUBLE_GAP) prev.items.push(it);
+    else blocks.push({ items: [it] });
+  }
+  for (const b of blocks) { b.day = b.items[0].day; b.from = b.items[0].from; b.to = b.items[b.items.length - 1].to; b.c = b.items[0].c; }
+  return blocks;
+}
+
+// ---------- Dokumentation: Speichermodell ----------
+// Schlüssel je Unterrichtsstunde: Datum|Kurs|Beginn. Eine Doppelstunde mit gemeinsamer Doku liegt
+// unter dem Schlüssel der ersten Stunde mit mode "block" und units = Anzahl Stunden.
+const keyOf = (date, it) => `${date}|${it.c.id}|${fmt(it.from)}`;
+const emptyDoc = () => ({ topic: "", homework: "", note: "", att: {}, marks: {}, notes: {}, checked: false });
+function docState(date, block) {
+  const k0 = keyOf(date, block.items[0]);
+  const first = doku.docs[k0];
+  const mode = block.items.length > 1 ? (first?.mode || "block") : "single";
+  return { k0, mode };
+}
+function hasContent(d) { return !!d && (d.topic || d.homework || d.note || d.checked || Object.keys(d.att || {}).length || Object.keys(d.marks || {}).length); }
+function blockStatus(date, block) {
+  const { k0, mode } = docState(date, block);
+  if (mode !== "split") return hasContent(doku.docs[k0]) ? "done" : "";
+  const n = block.items.filter(it => hasContent(doku.docs[keyOf(date, it)])).length;
+  return n === block.items.length ? "done" : n ? "part" : "";
+}
+
+// ---------- Wochenansicht ----------
+function weekBar() {
+  const fri = addDays(week, 4);
+  return `<div class="weekbar no-print">
+    <button data-act="prevWeek" aria-label="vorige Woche">◀</button>
+    <span class="label">KW ${kw(week)} · ${pad(week.getDate())}.${pad(week.getMonth() + 1)}. – ${pad(fri.getDate())}.${pad(fri.getMonth() + 1)}.${fri.getFullYear()}</span>
+    <button data-act="nextWeek" aria-label="nächste Woche">▶</button>
+    <button data-act="today">Heute</button>
+  </div>
+  <div class="daytabs">${DAYS.map((d, i) => `<button data-day="${i}" class="${i === dayIdx ? "on" : ""}">${d} ${addDays(week, i).getDate()}.</button>`).join("")}</div>`;
+}
+function renderWeek(items, { clickable, showTeacher, showClass }) {
+  if (!items.length) return `<div class="panel empty">Keine Stunden im Plan.</div>`;
+  const lo = Math.floor(Math.min(...items.map(i => i.from)) / 30) * 30, hi = Math.ceil(Math.max(...items.map(i => i.to)) / 30) * 30;
+  const H = (hi - lo) * PX, todayIso = iso(new Date());
+  let axis = "";
+  for (let m = lo; m <= hi; m += 30) axis += `<span style="top:${(m - lo) * PX}px">${m % 60 ? "" : fmt(m)}</span>`;
+  const heads = DAYS.map((d, i) => { const dt = addDays(week, i); return `<div class="dayhead ${iso(dt) === todayIso ? "today" : ""} ${i === dayIdx ? "show" : ""}">${DAY_NAMES[i]}<small>${pad(dt.getDate())}.${pad(dt.getMonth() + 1)}.</small></div>`; }).join("");
+  const blocks = clickable ? blocksOf(items) : null;
+  const cols = DAYS.map((_, di) => {
+    const date = iso(addDays(week, di));
+    let cards = "";
+    const evs = items.filter(i => i.kind === "event" && i.day === di);
+    for (const it of evs) {
+      const cat = (plan.categories || []).find(g => g.id === it.e.categoryId)?.name || "Termin";
+      cards += `<div class="card ev" style="top:${(it.from - lo) * PX}px;height:${Math.max(18, (it.to - it.from) * PX - 2)}px" title="${esc(cat)}"><b>${esc(it.e.title || cat)}</b><div class="meta">${fmt(it.from)}–${fmt(it.to)} ${esc(room(it.roomId)?.name || "")}</div></div>`;
+    }
+    if (clickable) {
+      blocks.filter(b => b.day === di).forEach(b => {
+        const st = blockStatus(date, b), it = b.items[0];
+        const idx = blocks.indexOf(b);
+        cards += `<div class="card click ${b.items.length > 1 ? "dbl" : ""}" data-block="${idx}" data-date="${date}" style="top:${(b.from - lo) * PX}px;height:${(b.to - b.from) * PX - 2}px;background:${colorOf(it.c.subject + classNames(it.c))}">
+          <span class="state" title="${st === "done" ? "dokumentiert" : st === "part" ? "teilweise dokumentiert" : "noch nicht dokumentiert"}">${st === "done" ? "✅" : st === "part" ? "◐" : "✏️"}</span>
+          <b>${esc(subjectShort(it.c.subject))} ${esc(classNames(it.c))}</b>
+          <div class="meta">${b.items.length > 1 ? `${esc(b.items[0].label)}.–${esc(b.items[b.items.length - 1].label)}.` : esc(it.label) + "."} Std · ${esc(room(it.roomId)?.name || "")}${b.items.length === 2 ? " · Doppelstunde" : b.items.length > 2 ? ` · ${b.items.length} Stunden am Stück` : ""}</div></div>`;
+      });
+    } else {
+      items.filter(i => i.kind === "lesson" && i.day === di).forEach(it => {
+        const t = teacher(it.c.teacherId);
+        const line2 = [showTeacher ? t?.short : "", showClass ? classNames(it.c) : "", room(it.roomId)?.name].filter(Boolean).join(" · ");
+        cards += `<div class="card" style="top:${(it.from - lo) * PX}px;height:${(it.to - it.from) * PX - 2}px;background:${colorOf(it.c.subject)}" title="${esc(`${it.c.subject} ${classNames(it.c)}\n${t?.name || ""}\n${fmt(it.from)}–${fmt(it.to)}${it.band ? "\nSchiene " + it.band.name : ""}`)}">
+          <b>${it.band ? "≡ " : ""}${esc(subjectShort(it.c.subject))}${showClass ? "" : " " + esc(classNames(it.c))}</b><div class="meta">${esc(line2)}</div></div>`;
+      });
+    }
+    return `<div class="col ${date === todayIso ? "today" : ""} ${di === dayIdx ? "show" : ""}" style="height:${H}px">${cards}</div>`;
+  }).join("");
+  if (clickable) lastBlocks = blocks;
+  return `<div class="week"><div></div>${heads}<div class="axis" style="height:${H}px">${axis}</div>${cols}</div>`;
+}
+let lastBlocks = [];
+
+// ---------- Reiter ----------
+function renderMe() {
+  $("#noPlan").hidden = !!plan;
+  if (!plan) { $("#meWrap").innerHTML = ""; return; }
+  if (!me || !teacher(me)) { $("#meWrap").innerHTML = `<div class="panel">Bitte oben rechts auswählen, wer Sie sind.</div>`; return; }
+  const items = itemsFor("teacher", me);
+  $("#meWrap").innerHTML = weekBar() + `<p class="hint no-print">Auf eine Stunde tippen, um Thema, Fehlzeiten und Auffälligkeiten einzutragen. ✏️ offen · ✅ dokumentiert · ◐ teilweise.</p>` + renderWeek(items, { clickable: true });
+}
+function otherOptions() {
+  if (!plan) return [];
+  if (other.kind === "teacher") return plan.teachers.map(t => ({ id: t.id, name: `${t.short} – ${t.name}` })).sort((a, b) => a.name.localeCompare(b.name, "de"));
+  if (other.kind === "class") return plan.classes.map(c => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
+  return [...plan.students].sort((a, b) => sortName(a).localeCompare(sortName(b), "de")).map(s => ({ id: s.id, name: `${s.name} (${klass(s.classId)?.name || "?"})` }));
+}
+function renderOthers() {
+  if (!plan) { $("#otherWrap").innerHTML = `<div class="panel">Noch keine Plandatei geladen (Reiter „Daten“).</div>`; return; }
+  document.querySelectorAll("#otherKind button").forEach(b => b.classList.toggle("on", b.dataset.kind === other.kind));
+  const opts = otherOptions();
+  if (!opts.some(o => o.id === other.id)) other.id = other.kind === "teacher" && me ? me : (opts[0]?.id || "");
+  $("#otherSel").innerHTML = opts.map(o => `<option value="${o.id}" ${o.id === other.id ? "selected" : ""}>${esc(o.name)}</option>`).join("");
+  $("#otherList").innerHTML = opts.map(o => `<option value="${esc(o.name)}">`).join("");
+  // Schnellwahl: Klassen bzw. Schüler, die ich unterrichte
+  let quick = "";
+  if (me && other.kind !== "teacher") {
+    const myCourses = [...new Set(itemsFor("teacher", me).filter(i => i.kind === "lesson").map(i => i.c))];
+    if (other.kind === "class") {
+      const ids = [...new Set(myCourses.flatMap(c => c.classIds))];
+      quick = ids.map(id => klass(id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true })).map(k => `<button class="tool" data-pick="${k.id}">${esc(k.name)}</button>`).join("");
+      if (quick) quick = `<span class="hint">Meine Klassen:</span> ` + quick;
+    } else {
+      quick = `<span class="hint">Meine Kurse:</span> ` + myCourses.map(c => `<button class="tool" data-pickcourse="${c.id}">${esc(subjectShort(c.subject))} ${esc(classNames(c))}</button>`).join("");
+    }
+  }
+  $("#myStudents").innerHTML = quick;
+  const pickedCourse = other.kind === "student" && other.course ? course(other.course) : null;
+  let extra = "";
+  if (pickedCourse) {
+    extra = `<div class="panel"><h2>${esc(pickedCourse.subject)} ${esc(classNames(pickedCourse))}: Schüler:innen</h2><div class="row">${membersOf(pickedCourse).map(s => `<button class="tool ${s.id === other.id ? "on" : ""}" data-pickstudent="${s.id}">${esc(s.name)}</button>`).join("")}</div></div>`;
+  }
+  const name = opts.find(o => o.id === other.id)?.name || "";
+  $("#otherWrap").innerHTML = extra + weekBar() + `<h2>${esc(name)}</h2>` + renderWeek(itemsFor(other.kind, other.id), { clickable: false, showTeacher: other.kind !== "teacher", showClass: other.kind === "teacher" });
+}
+function renderTop() {
+  const sel = $("#meSel");
+  if (!plan) { sel.innerHTML = `<option>– keine Plandatei –</option>`; sel.disabled = true; return; }
+  sel.disabled = false;
+  sel.innerHTML = `<option value="">– bitte wählen –</option>` + [...plan.teachers].sort((a, b) => a.short.localeCompare(b.short, "de")).map(t => `<option value="${t.id}" ${t.id === me ? "selected" : ""}>${esc(t.short)} – ${esc(t.name)}</option>`).join("");
+}
+function render() {
+  renderTop();
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  for (const t of ["me", "others", "stats", "data"]) $("#tab-" + t).hidden = t !== tab;
+  if (tab === "me") renderMe();
+  if (tab === "others") renderOthers();
+  if (tab === "stats") renderStats();
+  if (tab === "data") renderData();
+}
+
+// ---------- Dokumentationsblatt ----------
+let cur = null; // { date, block, part, tool, mins, sel:Set }
+function openDoc(date, block) {
+  cur = { date, block, part: 0, tool: null, mins: 10, sel: new Set() };
+  $("#doc").hidden = false;
+  document.body.style.overflow = "hidden";
+  renderDoc();
+}
+function closeDoc() { saveNow(); $("#doc").hidden = true; document.body.style.overflow = ""; cur = null; render(); }
+// Der aktuell bearbeitete Eintrag (Block oder einzelne Stunde)
+function curKeys() {
+  const { k0, mode } = docState(cur.date, cur.block);
+  if (mode === "split") return { key: keyOf(cur.date, cur.block.items[cur.part]), mode, units: 1 };
+  return { key: k0, mode, units: cur.block.items.length };
+}
+function curDoc(create = true) {
+  const { key, mode, units } = curKeys();
+  let d = doku.docs[key];
+  if (!d && create) {
+    d = doku.docs[key] = emptyDoc();
+    const it = mode === "split" ? cur.block.items[cur.part] : cur.block.items[0];
+    Object.assign(d, { date: cur.date, courseId: it.c.id, from: fmt(it.from), to: fmt(mode === "split" ? it.to : cur.block.to), units, mode: mode === "single" ? undefined : mode });
+  }
+  if (d) { d.units = units; d.to = fmt(mode === "split" ? cur.block.items[cur.part].to : cur.block.to); if (mode !== "single") d.mode = mode; }
+  return d;
+}
+function setMode(mode) {
+  const b = cur.block, keys = b.items.map(it => keyOf(cur.date, it));
+  const first = doku.docs[keys[0]];
+  if (mode === "split") {
+    // Inhalt der gemeinsamen Doku in jede Einzelstunde übernehmen, damit nichts verloren geht
+    keys.forEach((k, i) => {
+      if (i === 0) { doku.docs[k] = Object.assign(first || emptyDoc(), { mode: "split", units: 1, to: fmt(b.items[0].to), date: cur.date, courseId: b.c.id, from: fmt(b.items[0].from) }); }
+      else if (!doku.docs[k]) doku.docs[k] = Object.assign(structuredClone(first || emptyDoc()), { mode: "split", units: 1, from: fmt(b.items[i].from), to: fmt(b.items[i].to) });
+    });
+  } else {
+    const others = keys.slice(1).filter(k => hasContent(doku.docs[k]));
+    if (others.length && !confirm("Die Einträge der weiteren Stunde(n) werden verworfen; es bleibt der Eintrag der ersten Stunde. Fortfahren?")) return;
+    keys.slice(1).forEach(k => delete doku.docs[k]);
+    doku.docs[keys[0]] = Object.assign(first || emptyDoc(), { mode: "block", units: keys.length, to: fmt(b.to), date: cur.date, courseId: b.c.id, from: fmt(b.from) });
+    cur.part = 0;
+  }
+  saveDoku(); renderDoc();
+}
+function lastTopics(c, beforeKey) {
+  return Object.entries(doku.docs).filter(([k, d]) => d.courseId === c.id && k < beforeKey && d.topic).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 1).map(([, d]) => d);
+}
+function renderDoc() {
+  const b = cur.block, c = b.c, { mode, key } = curKeys();
+  const d = curDoc(false) || emptyDoc();
+  const dt = new Date(cur.date + "T12:00");
+  const members = membersOf(c);
+  const prev = lastTopics(c, key)[0];
+  const tools = [
+    { id: "present", icon: "✓", label: "Anwesend", cls: "t-present" },
+    { id: "absent", icon: ATT.absent.icon, label: ATT.absent.label, cls: "t-absent" },
+    { id: "late", icon: ATT.late.icon, label: ATT.late.label, cls: "t-late" },
+    { id: "left", icon: ATT.left.icon, label: ATT.left.label, cls: "t-left" },
+    { id: "excused", icon: "📄", label: "Entschuldigt", cls: "" },
+    ...doku.tags.map(t => ({ id: "tag:" + t.id, icon: t.icon, label: t.label, cls: "" })),
+    { id: "note", icon: "✎", label: "Notiz", cls: "" }
+  ];
+  const cnt = { absent: 0, late: 0, left: 0 };
+  Object.values(d.att).forEach(a => cnt[a.st] = (cnt[a.st] || 0) + 1);
+  const it = mode === "split" ? b.items[cur.part] : null;
+  $("#docSheet").innerHTML = `
+  <div class="sheethead">
+    <button class="ghost" data-act="closeDoc" aria-label="schließen">✕</button>
+    <div><h2>${esc(c.subject)} · ${esc(classNames(c))}</h2>
+      <div class="hint">${DAY_NAMES[b.day]}, ${deDate(cur.date)} · ${b.items.length > 1 ? `${b.items[0].label}.–${b.items[b.items.length - 1].label}.` : b.items[0].label + "."} Stunde (${fmt(b.from)}–${fmt(b.to)}) · Raum ${esc(room(b.items[0].roomId)?.name || "–")}</div></div>
+    <span class="spacer"></span>
+    <span id="savedNote" class="saved"></span>
+    <button class="primary" data-act="closeDoc">Fertig</button>
+  </div>
+  <div class="body">
+    ${b.items.length > 1 ? `<div class="panel"><div class="row"><b>${b.items.length === 2 ? "Doppelstunde" : b.items.length + " Stunden am Stück"}:</b>
+      <div class="seg"><button data-mode="block" class="${mode === "block" ? "on" : ""}">Eine Doku für ${b.items.length === 2 ? "beide" : "alle"} Stunden</button><button data-mode="split" class="${mode === "split" ? "on" : ""}">Jede Stunde einzeln</button></div>
+      ${mode === "split" ? `<div class="seg">${b.items.map((x, i) => `<button data-part="${i}" class="${i === cur.part ? "on" : ""}">${x.label}. Stunde ${fmt(x.from)}</button>`).join("")}</div>` : ""}
+    </div></div>` : ""}
+    <div class="panel">
+      <h2>Unterrichtsinhalt${it ? ` – ${it.label}. Stunde` : ""}</h2>
+      <div class="fields">
+        <label class="wide">Thema / Inhalt<textarea id="fTopic" rows="2" placeholder="Was wurde gemacht?">${esc(d.topic)}</textarea></label>
+        <label>Hausaufgaben<input type="text" id="fHw" value="${esc(d.homework)}" placeholder="z. B. AB S. 12 Nr. 3"></label>
+        <label>Eigene Notiz (nur für mich)<input type="text" id="fNote" value="${esc(d.note)}" placeholder="z. B. nächstes Mal Test zurückgeben"></label>
+      </div>
+      ${prev ? `<div class="quick"><span class="hint">Letztes Mal (${deDate(prev.date)}): ${esc(prev.topic)}</span><button data-act="copyPrev">Thema übernehmen</button>${prev.homework ? `<span class="hint">HA: ${esc(prev.homework)}</span>` : ""}</div>` : ""}
+    </div>
+    <div class="panel">
+      <div class="row"><h2 style="margin:0">Anwesenheit und Auffälligkeiten</h2><span class="spacer"></span>
+        <button data-act="allPresent" class="${d.checked ? "" : "primary"}">${d.checked ? "✓ Anwesenheit erfasst" : "✓ Alle anderen anwesend"}</button>
+        <button data-act="members">Kursliste</button></div>
+      <div class="tools" id="tools">${tools.map(t => `<button class="tool ${t.cls} ${cur.tool === t.id ? "on" : ""}" data-tool="${t.id}"><span class="ic">${t.icon}</span>${esc(t.label)}</button>`).join("")}</div>
+      ${cur.tool === "late" || cur.tool === "left" ? `<div class="mins">Minuten: ${[5, 10, 15, 20, 30, 45].map(m => `<button data-mins="${m}" class="${cur.mins === m ? "on" : ""}">${m}</button>`).join("")}</div>` : ""}
+      <p class="helpline">${cur.tool ? `<b>${esc(tools.find(t => t.id === cur.tool)?.label)}</b> ist aktiv: Namen antippen oder mit dem Finger über mehrere Namen ziehen. Nochmal antippen nimmt es wieder weg.` : `Erst einen Knopf wählen und dann über die Namen wischen, oder erst Namen markieren (antippen oder darüber ziehen) und dann den Knopf drücken.`}</p>
+      <div class="matrix" id="matrix">${members.map(s => tileHtml(s, d)).join("") || `<div class="hint">Keine Schüler:innen in diesem Kurs. Über „Kursliste“ hinzufügen.</div>`}</div>
+      <div class="counts"><span>Schüler:innen: <b>${members.length}</b></span><span>anwesend: <b>${members.length - (cnt.absent || 0)}</b></span><span>fehlen: <b>${cnt.absent || 0}</b></span><span>verspätet: <b>${cnt.late || 0}</b></span><span>früher weg: <b>${cnt.left || 0}</b></span></div>
+    </div>
+  </div>`;
+}
+function tileHtml(s, d) {
+  const a = d.att[s.id], m = d.marks[s.id] || [], note = d.notes[s.id];
+  const parts = s.name.trim().split(/\s+/);
+  const first = parts.length > 1 ? parts.slice(0, -1).join(" ") : s.name, last = parts.length > 1 ? parts[parts.length - 1] : "";
+  const st = a ? `<span class="st">${ATT[a.st].short}${a.min ? " " + a.min + "′" : ""}${a.exc ? " E" : ""}</span>` : "";
+  const badges = m.map(id => doku.tags.find(t => t.id === id)?.icon || "").join("") + (note ? "✎" : "");
+  return `<div class="tile ${a ? a.st : ""} ${cur.sel.has(s.id) ? "sel" : ""}" data-sid="${s.id}" title="${esc(s.name + (note ? "\nNotiz: " + note : ""))}">${st}<div class="nm">${esc(first)}</div><div class="ln">${esc(last)}</div><div class="badges">${badges}</div></div>`;
+}
+function refreshTile(sid) {
+  const d = curDoc(false) || emptyDoc(), s = byId(plan.students, sid), el = document.querySelector(`.tile[data-sid="${sid}"]`);
+  if (el && s) el.outerHTML = tileHtml(s, d);
+}
+// Prüft, ob ein Werkzeug bei einem Schüler schon gesetzt ist
+function has(d, tool, sid) {
+  if (tool === "present") return !d.att[sid];
+  if (tool === "absent" || tool === "late" || tool === "left") return d.att[sid]?.st === tool;
+  if (tool === "excused") return !!d.att[sid]?.exc;
+  if (tool.startsWith("tag:")) return (d.marks[sid] || []).includes(tool.slice(4));
+  return false;
+}
+function apply(d, tool, sid, on) {
+  if (tool === "present") { if (on) delete d.att[sid]; return; }
+  if (tool === "absent" || tool === "late" || tool === "left") {
+    if (on) d.att[sid] = { st: tool, min: tool === "absent" ? 0 : cur.mins, exc: d.att[sid]?.exc || false };
+    else delete d.att[sid];
+    return;
+  }
+  if (tool === "excused") { if (d.att[sid]) d.att[sid].exc = on; else if (on) toast("„Entschuldigt“ gilt nur für Fehlen, Verspätung oder früher Gehen."); return; }
+  if (tool.startsWith("tag:")) {
+    const id = tool.slice(4), list = d.marks[sid] || [];
+    d.marks[sid] = on ? [...new Set([...list, id])] : list.filter(x => x !== id);
+    if (!d.marks[sid].length) delete d.marks[sid];
+  }
+}
+function changed() { const n = $("#savedNote"); if (n) n.textContent = "…"; saveDoku(); }
+function updateCounts() { renderDoc(); }
+
+// Wischen über die Matrix: der erste Name entscheidet, ob gesetzt oder entfernt wird
+let paint = null;
+function tileAt(x, y) { const el = document.elementFromPoint(x, y); return el?.closest?.(".tile"); }
+function paintTile(el) {
+  const sid = el.dataset.sid;
+  if (paint.seen.has(sid)) return;
+  paint.seen.add(sid);
+  if (paint.mode === "select") { paint.on ? cur.sel.add(sid) : cur.sel.delete(sid); el.classList.toggle("sel", paint.on); return; }
+  const d = curDoc();
+  apply(d, paint.tool, sid, paint.on);
+  refreshTile(sid); changed();
+}
+function onDown(e) {
+  const el = e.target.closest(".tile");
+  if (!el || !cur) return;
+  e.preventDefault();
+  const sid = el.dataset.sid;
+  if (cur.tool === "note") { editNote(sid); return; }
+  if (cur.tool) { const d = curDoc(false) || emptyDoc(); paint = { mode: "tool", tool: cur.tool, on: !has(d, cur.tool, sid), seen: new Set() }; }
+  else paint = { mode: "select", on: !cur.sel.has(sid), seen: new Set() };
+  paintTile(el);
+}
+function onMove(e) {
+  if (!paint) return;
+  const el = tileAt(e.clientX, e.clientY);
+  if (el) paintTile(el);
+}
+function onUp() { if (!paint) return; const wasTool = paint.mode === "tool"; paint = null; if (wasTool) renderDoc(); }
+
+function toolClick(id) {
+  if (id === "note" && cur.sel.size === 1) { editNote([...cur.sel][0]); cur.sel.clear(); return; }
+  if (cur.sel.size && id !== "note") {
+    const d = curDoc(), ids = [...cur.sel];
+    const on = !ids.every(sid => has(d, id, sid));
+    if ((id === "late" || id === "left") && on) { cur.pending = { id, ids }; cur.tool = id; renderDoc(); askMinutes(id, ids); return; }
+    ids.forEach(sid => apply(d, id, sid, on));
+    cur.sel.clear(); changed(); renderDoc(); return;
+  }
+  cur.tool = cur.tool === id ? null : id;
+  renderDoc();
+}
+function askMinutes(id, ids) {
+  const dlg = $("#dlg");
+  dlg.innerHTML = `<h2>${ATT[id].label}: wie viele Minuten?</h2><div class="mins" style="flex-wrap:wrap">${[5, 10, 15, 20, 30, 45].map(m => `<button data-m="${m}">${m}</button>`).join("")}</div>
+    <div class="row" style="margin-top:10px"><input type="number" id="mIn" min="1" max="240" placeholder="andere" style="width:100px"><button class="primary" data-m="x">OK</button><button data-m="0">ohne Angabe</button></div>`;
+  dlg.onclick = e => {
+    const v = e.target.dataset.m;
+    if (v === undefined) return;
+    cur.mins = v === "x" ? Math.max(1, +$("#mIn").value || 10) : +v;
+    const d = curDoc();
+    ids.forEach(sid => apply(d, id, sid, true));
+    cur.sel.clear(); cur.tool = null; dlg.close(); changed(); renderDoc();
+  };
+  dlg.showModal();
+}
+function editNote(sid) {
+  const d = curDoc(), s = byId(plan.students, sid), dlg = $("#dlg");
+  dlg.innerHTML = `<h2>Notiz zu ${esc(s.name)}</h2><textarea id="nIn" rows="3" placeholder="z. B. Streit mit …, Eltern informieren">${esc(d.notes[sid] || "")}</textarea>
+    ${d.att[sid] && d.att[sid].st !== "absent" ? `<label class="row" style="margin-top:8px">Minuten <input type="number" id="nMin" value="${d.att[sid].min || ""}" style="width:90px"></label>` : ""}
+    <div class="row" style="margin-top:10px"><button class="primary" data-n="ok">Speichern</button><button data-n="del">Notiz löschen</button><button data-n="x">Abbrechen</button></div>`;
+  dlg.onclick = e => {
+    const v = e.target.dataset.n; if (!v) return;
+    if (v === "ok") { const t = $("#nIn").value.trim(); t ? d.notes[sid] = t : delete d.notes[sid]; if ($("#nMin")) d.att[sid].min = +$("#nMin").value || 0; }
+    if (v === "del") delete d.notes[sid];
+    dlg.close(); changed(); renderDoc();
+  };
+  dlg.showModal();
+  setTimeout(() => $("#nIn").focus(), 50);
+}
+function editMembers(c) {
+  const dlg = $("#dlg"), inList = new Set(membersOf(c).map(s => s.id));
+  const classIds = c.classIds;
+  const pool = [...plan.students].filter(s => classIds.includes(s.classId) || inList.has(s.id)).sort((a, b) => sortName(a).localeCompare(sortName(b), "de"));
+  dlg.style.maxWidth = "760px";
+  dlg.innerHTML = `<h2>Kursliste ${esc(c.subject)} ${esc(classNames(c))}</h2><p class="hint">Für Kurse, in denen nicht die ganze Klasse sitzt (WPU, Teilungsgruppen). Gilt nur für diesen Browser.</p>
+    <div class="row"><button data-m="all">alle</button><button data-m="none">keine</button><input type="search" id="memAdd" placeholder="weitere Schüler:in suchen" list="memList"><datalist id="memList">${plan.students.filter(s => !classIds.includes(s.classId)).map(s => `<option value="${esc(s.name)} (${esc(klass(s.classId)?.name || "")})">`).join("")}</datalist><button data-m="add">hinzufügen</button></div>
+    <div class="membergrid">${pool.map(s => `<label><input type="checkbox" value="${s.id}" ${inList.has(s.id) ? "checked" : ""}> ${esc(s.name)} <span class="hint">${esc(klass(s.classId)?.name || "")}</span></label>`).join("")}</div>
+    <div class="row"><button class="primary" data-m="ok">Übernehmen</button><button data-m="reset">Wie Planung</button><button data-m="x">Abbrechen</button></div>`;
+  dlg.onclick = e => {
+    const v = e.target.dataset.m; if (!v) return;
+    const boxes = [...dlg.querySelectorAll(".membergrid input")];
+    if (v === "all" || v === "none") { boxes.forEach(b => b.checked = v === "all"); return; }
+    if (v === "add") {
+      const val = $("#memAdd").value, s = plan.students.find(s => `${s.name} (${klass(s.classId)?.name || ""})` === val);
+      if (s) { doku.members[c.id] = [...new Set([...boxes.filter(b => b.checked).map(b => b.value), s.id])]; saveDoku(); editMembers(c); }
+      return;
+    }
+    if (v === "ok") { doku.members[c.id] = boxes.filter(b => b.checked).map(b => b.value); saveDoku(); }
+    if (v === "reset") { delete doku.members[c.id]; saveDoku(); }
+    dlg.close(); dlg.style.maxWidth = "";
+    if (window.__docOpen()) renderDoc(); else render();
+  };
+  if (!dlg.open) dlg.showModal();
+}
+window.__docOpen = () => !!cur;
+
+// ---------- Auswertung ----------
+function myCourses() {
+  if (!plan || !me) return [];
+  return [...new Map(itemsFor("teacher", me).filter(i => i.kind === "lesson").map(i => [i.c.id, i.c])).values()]
+    .sort((a, b) => (classNames(a) + a.subject).localeCompare(classNames(b) + b.subject, "de", { numeric: true }));
+}
+let statCourse = "";
+function statRows(c) {
+  const range = $("#statRange").value, since = range === "all" ? "" : iso(addDays(new Date(), -range));
+  const docs = Object.values(doku.docs).filter(d => d.courseId === c.id && (!since || d.date >= since)).sort((a, b) => (a.date + a.from).localeCompare(b.date + b.from));
+  const rows = membersOf(c).map(s => {
+    const r = { s, absent: 0, absentExc: 0, late: 0, lateMin: 0, left: 0, tags: {}, entries: [] };
+    for (const d of docs) {
+      const a = d.att?.[s.id], m = d.marks?.[s.id] || [], n = d.notes?.[s.id];
+      if (a?.st === "absent") { r.absent += d.units || 1; if (a.exc) r.absentExc += d.units || 1; }
+      if (a?.st === "late") { r.late++; r.lateMin += a.min || 0; }
+      if (a?.st === "left") r.left++;
+      m.forEach(t => r.tags[t] = (r.tags[t] || 0) + 1);
+      if (a || m.length || n) r.entries.push({ d, a, m, n });
+    }
+    return r;
+  });
+  return { docs, rows };
+}
+function renderStats() {
+  const list = myCourses();
+  if (!list.length) { $("#statWrap").innerHTML = `<div class="panel">Keine eigenen Kurse (Plandatei laden und oben rechts auswählen, wer Sie sind).</div>`; $("#statCourse").innerHTML = ""; return; }
+  if (!list.some(c => c.id === statCourse)) statCourse = list[0].id;
+  $("#statCourse").innerHTML = list.map(c => `<option value="${c.id}" ${c.id === statCourse ? "selected" : ""}>${esc(c.subject)} ${esc(classNames(c))}</option>`).join("");
+  const c = course(statCourse), { docs, rows } = statRows(c);
+  const units = docs.reduce((n, d) => n + (d.units || 1), 0);
+  $("#statWrap").innerHTML = `
+  <div class="panel"><h2>Fehlzeiten und Auffälligkeiten · ${esc(c.subject)} ${esc(classNames(c))}</h2>
+  <p class="hint">${docs.length} dokumentierte Einträge, ${units} Unterrichtsstunden.</p>
+  <div style="overflow:auto"><table class="list"><tr><th>Name</th><th class="n">Fehlstd.</th><th class="n">davon entsch.</th><th class="n">Verspätet</th><th class="n">Früher weg</th>${doku.tags.map(t => `<th class="n" title="${esc(t.label)}">${t.icon}</th>`).join("")}</tr>
+  ${rows.map((r, i) => `<tr class="click" data-row="${i}"><td>${esc(r.s.name)}</td><td class="n">${r.absent || ""}</td><td class="n">${r.absentExc || ""}</td><td class="n">${r.late ? `${r.late}× (${r.lateMin}′)` : ""}</td><td class="n">${r.left || ""}</td>${doku.tags.map(t => `<td class="n">${r.tags[t.id] || ""}</td>`).join("")}</tr>
+     <tr hidden data-detail="${i}"><td colspan="${5 + doku.tags.length}">${r.entries.map(e => `<div>${deDate(e.d.date)} ${e.d.from}: ${e.a ? `<span class="pill ${e.a.st === "absent" ? "abs" : e.a.st}">${ATT[e.a.st].label}${e.a.min ? " " + e.a.min + " Min." : ""}${e.a.exc ? ", entschuldigt" : ""}</span>` : ""}${e.m.map(t => `<span class="pill">${doku.tags.find(x => x.id === t)?.icon || ""} ${esc(doku.tags.find(x => x.id === t)?.label || t)}</span>`).join("")}${e.n ? ` <i>${esc(e.n)}</i>` : ""}</div>`).join("") || `<span class="hint">keine Einträge</span>`}</td></tr>`).join("")}
+  </table></div></div>
+  <div class="panel"><h2>Kursheft (Themen)</h2>
+  <table class="list"><tr><th>Datum</th><th>Zeit</th><th>Std.</th><th>Thema / Inhalt</th><th>Hausaufgaben</th><th class="n">fehlend</th></tr>
+  ${[...docs].reverse().map(d => `<tr><td>${deDate(d.date)}</td><td>${d.from}–${d.to}</td><td>${d.units || 1}</td><td>${esc(d.topic) || `<span class="hint">–</span>`}</td><td>${esc(d.homework)}</td><td class="n">${Object.values(d.att || {}).filter(a => a.st === "absent").length || ""}</td></tr>`).join("") || `<tr><td colspan="6" class="hint">Noch nichts dokumentiert.</td></tr>`}
+  </table></div>`;
+}
+function statCsv() {
+  const c = course(statCourse); if (!c) return;
+  const { docs, rows } = statRows(c);
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [["Name", "Fehlstunden", "davon entschuldigt", "Verspätungen", "Verspätung Minuten", "Früher gegangen", ...doku.tags.map(t => t.label)].map(q).join(";")];
+  rows.forEach(r => lines.push([r.s.name, r.absent, r.absentExc, r.late, r.lateMin, r.left, ...doku.tags.map(t => r.tags[t.id] || 0)].map(q).join(";")));
+  lines.push("", ["Datum", "von", "bis", "Stunden", "Thema", "Hausaufgaben", "fehlend"].map(q).join(";"));
+  docs.forEach(d => lines.push([deDate(d.date), d.from, d.to, d.units || 1, d.topic, d.homework, Object.entries(d.att || {}).filter(([, a]) => a.st === "absent").map(([id]) => byId(plan.students, id)?.name).join(", ")].map(q).join(";")));
+  download(`auswertung-${c.subject}-${classNames(c)}-${iso(new Date())}.csv`.replace(/[\/\\ ]/g, "_"), "﻿" + lines.join("\r\n"), "text/csv");
+}
+
+// ---------- Daten ----------
+function renderData() {
+  $("#planInfo").textContent = plan ? `Geladen: ${plan.__file || "Plandatei"} (${plan.__loaded ? new Date(plan.__loaded).toLocaleString("de-DE") : ""}) · ${plan.teachers.length} Lehrkräfte, ${plan.classes.length} Klassen, ${plan.students.length} Schüler:innen, ${plan.lessons.length} Stunden.` : "Noch keine Plandatei geladen.";
+  const n = Object.keys(doku.docs).length;
+  $("#backupInfo").textContent = `${n} Einträge in diesem Browser. Letzte Sicherung: ${doku.lastExport ? new Date(doku.lastExport).toLocaleString("de-DE") : "noch nie"}.`;
+  $("#tagEdit").innerHTML = doku.tags.map((t, i) => `<div class="row" style="margin:4px 0"><input type="text" data-tagicon="${i}" value="${esc(t.icon)}" style="width:60px;text-align:center"><input type="text" data-taglabel="${i}" value="${esc(t.label)}"><button data-tagdel="${i}">entfernen</button></div>`).join("");
+}
+function download(name, text, type = "application/json") {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function readPlanFile(file) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    try {
+      const d = JSON.parse(fr.result);
+      if (!d.courses || !d.lessons || !d.teachers || !d.departments) throw new Error("Das ist keine Plandatei der Stundenplanung.");
+      d.students ||= []; d.classes ||= []; d.rooms ||= []; d.events ||= []; d.bands ||= [];
+      d.__file = file.name; d.__loaded = Date.now();
+      plan = d;
+      try { localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); } catch { toast("Plan zu groß zum Merken; beim nächsten Öffnen erneut laden."); }
+      if (me && !teacher(me)) me = "";
+      toast(`Plan geladen: ${plan.lessons.length} Stunden`);
+      render();
+    } catch (e) { alert("Datei konnte nicht gelesen werden: " + e.message); }
+  };
+  fr.readAsText(file);
+}
+function readDokuFile(file) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    try {
+      const d = JSON.parse(fr.result);
+      if (!d.docs) throw new Error("Das ist keine Sicherung dieser App.");
+      const n = Object.keys(d.docs).length, clash = Object.keys(d.docs).filter(k => doku.docs[k]).length;
+      if (!confirm(`${n} Einträge einlesen?${clash ? ` ${clash} davon gibt es hier schon; sie werden durch die Sicherung ersetzt.` : ""}`)) return;
+      Object.assign(doku.docs, d.docs); Object.assign(doku.members, d.members || {});
+      if (d.tags?.length) doku.tags = d.tags;
+      saveNow(); toast("Sicherung eingelesen"); render();
+    } catch (e) { alert("Datei konnte nicht gelesen werden: " + e.message); }
+  };
+  fr.readAsText(file);
+}
+
+// ---------- Ereignisse ----------
+document.addEventListener("click", e => {
+  const t = e.target.closest("button, .card.click, tr.click");
+  if (!t) return;
+  const act = t.dataset.act;
+  if (t.dataset.tab) { tab = t.dataset.tab; render(); return; }
+  if (t.classList.contains("card")) { openDoc(t.dataset.date, lastBlocks[+t.dataset.block]); return; }
+  if (t.dataset.row !== undefined) { const d = document.querySelector(`[data-detail="${t.dataset.row}"]`); d.hidden = !d.hidden; return; }
+  if (t.dataset.day !== undefined && t.closest(".daytabs")) { dayIdx = +t.dataset.day; render(); return; }
+  if (t.dataset.kind) { other.kind = t.dataset.kind; other.id = ""; other.course = null; render(); return; }
+  if (t.dataset.pick) { other.id = t.dataset.pick; render(); return; }
+  if (t.dataset.pickcourse) { other.course = t.dataset.pickcourse; other.id = membersOf(course(other.course))[0]?.id || ""; render(); return; }
+  if (t.dataset.pickstudent) { other.id = t.dataset.pickstudent; render(); return; }
+  if (t.dataset.tool) { toolClick(t.dataset.tool); return; }
+  if (t.dataset.mins) { cur.mins = +t.dataset.mins; renderDoc(); return; }
+  if (t.dataset.mode) { setMode(t.dataset.mode); return; }
+  if (t.dataset.part !== undefined) { cur.part = +t.dataset.part; cur.sel.clear(); renderDoc(); return; }
+  if (t.dataset.tagdel !== undefined) { doku.tags.splice(+t.dataset.tagdel, 1); saveDoku(); renderData(); return; }
+  switch (act) {
+    case "prevWeek": week = addDays(week, -7); render(); break;
+    case "nextWeek": week = addDays(week, 7); render(); break;
+    case "today": week = mondayOf(new Date()); dayIdx = Math.min(4, (new Date().getDay() + 6) % 7); render(); break;
+    case "loadPlan": $("#filePlan").click(); break;
+    case "closeDoc": closeDoc(); break;
+    case "allPresent": { const d = curDoc(); d.checked = true; changed(); renderDoc(); break; }
+    case "copyPrev": { const p = lastTopics(cur.block.c, curKeys().key)[0]; if (p) { const d = curDoc(); d.topic = p.topic; changed(); renderDoc(); } break; }
+    case "members": editMembers(cur ? cur.block.c : course(statCourse)); break;
+    case "statCsv": statCsv(); break;
+    case "export": {
+      const who = teacher(me)?.short || "lehrkraft";
+      doku.lastExport = Date.now(); saveNow();
+      download(`unterricht-doku-${who}-${iso(new Date())}.json`, JSON.stringify(doku, null, 1));
+      renderData(); break;
+    }
+    case "import": $("#fileDoku").click(); break;
+    case "addTag": doku.tags.push({ id: "t" + Math.random().toString(36).slice(2, 7), icon: "❗", label: "Neu" }); saveDoku(); renderData(); break;
+    case "resetTags": doku.tags = structuredClone(DEFAULT_TAGS); saveDoku(); renderData(); break;
+    case "wipe": if (confirm("Wirklich alle Einträge in diesem Browser löschen?")) { doku.docs = {}; doku.members = {}; saveNow(); render(); } break;
+  }
+});
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (cur && (t.id === "fTopic" || t.id === "fHw" || t.id === "fNote")) {
+    const d = curDoc();
+    d[{ fTopic: "topic", fHw: "homework", fNote: "note" }[t.id]] = t.value;
+    changed();
+  }
+  if (t.dataset.tagicon !== undefined) { doku.tags[+t.dataset.tagicon].icon = t.value; saveDoku(); }
+  if (t.dataset.taglabel !== undefined) { doku.tags[+t.dataset.taglabel].label = t.value; saveDoku(); }
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "meSel") { me = t.value; localStorage.setItem(ME_KEY, me); render(); }
+  if (t.id === "otherSel") { other.id = t.value; render(); }
+  if (t.id === "otherSearch") { const o = otherOptions().find(o => o.name === t.value); if (o) { other.id = o.id; t.value = ""; render(); } }
+  if (t.id === "statCourse") { statCourse = t.value; renderStats(); }
+  if (t.id === "statRange") renderStats();
+  if (t.id === "filePlan" && t.files[0]) { readPlanFile(t.files[0]); t.value = ""; }
+  if (t.id === "fileDoku" && t.files[0]) { readDokuFile(t.files[0]); t.value = ""; }
+});
+const docEl = $("#doc");
+docEl.addEventListener("pointerdown", onDown);
+docEl.addEventListener("pointermove", onMove);
+window.addEventListener("pointerup", onUp);
+window.addEventListener("pointercancel", onUp);
+docEl.addEventListener("click", e => { if (e.target === docEl) closeDoc(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && cur && !$("#dlg").open) closeDoc(); });
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) readPlanFile(f); });
+window.addEventListener("beforeunload", saveNow);
+
+// Erinnerung an die Sicherung, wenn seit 7 Tagen nicht gesichert wurde
+if (Object.keys(doku.docs).length && (!doku.lastExport || Date.now() - doku.lastExport > 7 * 864e5)) setTimeout(() => toast("Tipp: Dokumentation sichern (Reiter „Daten“)"), 1200);
+
+render();
+})();
+</script>
+</body>
+</html>

@@ -96,3 +96,32 @@ Erste Zeile = Spaltennamen, bei CSV Trennzeichen Semikolon oder Komma.
 ## Entwicklung
 
 `node tests/smoke-test.js` startet einen kurzen Browser-Test (Playwright).
+
+# Mein Unterricht (App für Lehrkräfte)
+
+`unterricht.html` ist das Gegenstück für Lehrkräfte: Es liest die Plandatei der Stundenplanung (`stundenplan-daten-….json`) und verändert sie nie. Auch diese App ist eine einzelne HTML-Datei ohne Server und läuft am PC, Tablet und Handy.
+
+## Benutzung
+
+1. `unterricht.html` im Browser öffnen, **Plandatei öffnen** (oder hineinziehen) und oben rechts auswählen, wer man ist.
+2. **Mein Plan:** eigene Woche mit echten Daten (KW, vor/zurück, Heute). Auf dem Handy erscheint ein Tag mit Tagesreitern. ✏️ = noch offen, ✅ = dokumentiert, ◐ = teilweise.
+3. **Pläne ansehen:** Plan jeder Lehrkraft, jeder Klasse und jeder Schülerin / jedes Schülers. Schnellwahl „Meine Klassen“ bzw. „Meine Kurse“ → Namen antippen.
+4. **Stunde antippen → Dokumentation:**
+   - Thema / Inhalt, Hausaufgaben, eigene Notiz; „Thema übernehmen“ vom letzten Mal.
+   - **Doppelstunden** (gleicher Kurs direkt hintereinander, höchstens 20 Minuten Pause) haben standardmäßig *eine* Doku. Mit „Jede Stunde einzeln“ gibt es je Stunde einen eigenen Eintrag (der bisherige Inhalt wird in jede Stunde übernommen).
+   - **Anwesenheits-Matrix:** Kacheln mit allen Schüler:innen. Zwei Wege, beide mit Wischen über mehrere Namen:
+     - erst Knopf wählen (z. B. „Fehlt“), dann Namen antippen oder mit dem Finger darüberziehen; nochmal antippen nimmt es weg;
+     - oder erst Namen markieren (antippen/ziehen), dann den Knopf drücken.
+   - Knöpfe: Anwesend, Fehlt, Verspätet und Früher gegangen (mit Minuten), Entschuldigt, Stört, Regelverstoß, Mütze/Kappe, Handy, Material fehlt, HA fehlt, Positiv, Notiz. Die Auffälligkeiten lassen sich unter **Daten** anpassen und ergänzen.
+   - „Alle anderen anwesend“ hält fest, dass die Anwesenheit geprüft wurde.
+   - Alles wird sofort gespeichert.
+5. **Auswertung:** je Kurs Fehlstunden (Doppelstunde = 2), davon entschuldigt, Verspätungen mit Minuten, früher gegangen und jede Auffälligkeit; Klick auf eine Zeile zeigt die einzelnen Tage. Darunter das Kursheft mit allen Themen. Export als CSV für Excel.
+6. **Kursliste:** Für WPU- und Teilungskurse, in denen nicht die ganze Klasse sitzt, lässt sich die Liste anpassen (auch mit Schüler:innen anderer Klassen).
+
+## Wo liegen die Daten?
+
+- Die Dokumentation liegt im Browser des Geräts. **Daten → Sicherung speichern** erzeugt `unterricht-doku-KÜRZEL-JJJJ-MM-TT.json`; diese Datei in den eigenen IServ-Ordner legen. Auf einem anderen Gerät mit **Sicherung einlesen** übernehmen. Nach 7 Tagen ohne Sicherung erinnert die App daran.
+- Es handelt sich um personenbezogene Schülerdaten. Nur auf dienstlich zugelassenen Geräten nutzen und die Sicherungen nur im eigenen IServ-Bereich ablegen.
+- Grenze dieser Version: Jede Lehrkraft hat ihre eigene Dokumentation. Ein gemeinsames Klassenbuch (z. B. Klassenleitung sieht alle Fehlzeiten) braucht eine Server-Version mit IServ-Anmeldung.
+
+`node tests/unterricht-test.js` prüft die App im Browser (Playwright) mit `tests/fixtures/plan-beispiel.json`.
