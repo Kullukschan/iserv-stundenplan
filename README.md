@@ -161,3 +161,18 @@ Reiter **Vertretung** in `stundenplan.html`, nur im Admin-Modus (Admin-Passwort)
 3. „Drucken“ für den Aushang, **„Für das Klassenbuch exportieren“** speichert `vertretung-JJJJ-MM-TT.json`. Diese Datei in den gemeinsamen Ordner neben die Plandatei legen.
 
 Abwesenheiten und Gründe bleiben nur in diesem Browser; sie stehen weder in der Plandatei noch in der Exportdatei. Wird der Plan eines Tages nach dem Export geändert, weist die Seite darauf hin, neu zu exportieren; das Klassenbuch übernimmt immer die neueste Datei eines Tages.
+
+## Klassenbuch über einen Schul-PC (Vermittler)
+
+Statt dass jede Lehrkraft den IServ-Ordner selbst verbindet, kann ein Schul-PC das Klassenbuch bereitstellen
+(Ordner `vermittler/`, Anleitung für die IT in `vermittler/README.md`):
+
+- Die Lehrkräfte öffnen `Klassenbuch-oeffnen.html` und melden sich mit Kürzel und eigenem Passwort an
+  (beim ersten Mal mit dem Einladungscode der Schule). Den IServ-Ordner sehen sie nie.
+- Nur der Vermittler kennt das IServ-Dienstkonto und setzt die Regeln durch: jede Person schreibt nur ihre eigene Datei.
+- Ein Reserve-PC hält immer eine Kopie; die Startseite nimmt automatisch den erreichbaren PC.
+- Start beim Hochfahren **ohne Anmeldung** (Windows-Aufgabe als SYSTEM über `windows\Vermittler-einrichten.bat`,
+  unter Linux als systemd-Dienst). Einschalten per BIOS-Zeitschaltung oder Wake-on-LAN, Ausschalten durch IServ.
+- Ruhezeit (Standard 22–5 Uhr), in der App geplante Neustarts für Updates, tägliche ZIP-Sicherungen.
+
+Test: `node tests/vermittler-test.js` (braucht `pip install wsgidav cheroot`).

@@ -248,6 +248,7 @@ input[type=date] { border:1px solid var(--line); border-radius:10px; padding:7px
 </header>
 
 <main>
+  <div id="srvBanner" class="no-print"></div>
   <section id="tab-me">
     <div id="noPlan" class="panel" hidden>
       <h2>Stundenplan laden</h2>
@@ -875,7 +876,7 @@ function renderOthers() {
 function renderTop() {
   const sel = $("#meSel");
   if (!plan) { sel.innerHTML = `<option>– keine Plandatei –</option>`; sel.disabled = true; return; }
-  sel.disabled = false;
+  sel.disabled = server.on;
   const extra = Object.entries(roles?.people || {}).filter(([s]) => !teacherByShort(s));
   sel.innerHTML = `<option value="">– bitte wählen –</option>` + [...plan.teachers].sort((a, b) => a.short.localeCompare(b.short, "de")).map(t => `<option value="${t.id}" ${t.id === me ? "selected" : ""}>${esc(t.short)} – ${esc(t.name)}</option>`).join("")
     + (extra.length ? `<optgroup label="Weitere Personen">${extra.map(([s, p]) => `<option value="p:${esc(s)}" ${"p:" + s === me ? "selected" : ""}>${esc(s)} – ${esc(p.name || "")}</option>`).join("")}</optgroup>` : "");
@@ -1645,6 +1646,13 @@ function renderSync() {
   renderSyncInner(el); el.insertAdjacentHTML("beforeend", keyButton());
 }
 function renderSyncInner(el) {
+  if (server.on) {
+    el.innerHTML = !server.user ? `<button data-act="serverLogin" class="primary">Anmelden</button>` : ({
+      busy: `<span class="hint">⟳ gleiche ab …</span>`,
+      error: `<button data-act="syncNow" title="${esc(sync.msg)}">⚠️ Abgleich fehlgeschlagen</button>`
+    }[sync.state] || `<button data-act="syncNow" title="Mit dem Klassenbuch-Server abgeglichen. Klicken für sofortigen Abgleich.">🖥 ${esc(server.user)} · ${sync.at ? new Date(sync.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : ""}</button>`) + (server.user ? ` <button data-act="serverLogout" title="Vom Klassenbuch-Server abmelden">Abmelden</button>` : "");
+    return;
+  }
   if (!canFolder && !dir) { el.innerHTML = `<span class="hint" title="Dieser Browser kann keinen Ordner verbinden (Chrome oder Edge am PC nutzen). Einträge bleiben auf diesem Gerät.">nur auf diesem Gerät</span>`; return; }
   el.innerHTML = {
     off: `<button data-act="connect" title="Gemeinsamen Klassenbuch-Ordner verbinden">📁 Ordner verbinden</button>`,
@@ -1653,6 +1661,138 @@ function renderSyncInner(el) {
     ok: `<button data-act="syncNow" title="Jetzt abgleichen">🔗 abgeglichen ${sync.at ? new Date(sync.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : ""}</button>`,
     error: `<button data-act="syncNow" title="${esc(sync.msg)}">⚠️ Abgleich fehlgeschlagen</button>`
   }[sync.state] || "";
+}
+// ---------- Server-Modus: App kommt vom Klassenbuch-Vermittler auf einem Schul-PC ----------
+// Der Vermittler kennt die Zugangsdaten des Datenordners; hier meldet man sich nur mit Kürzel und Passwort an.
+// RemoteDir bildet die Ordner-Schnittstelle des Browsers nach, damit der Abgleich unverändert bleibt.
+const server = { on: false, user: null, name: "" };
+const apiPath = (...t) => t.filter(Boolean).join("/");
+async function api(method, url, body) {
+  const r = await fetch(url, { method, credentials: "same-origin", headers: body && typeof body !== "string" ? { "Content-Type": "application/json" } : {}, body: body == null ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
+  if (r.status === 401 && !url.startsWith("/api/anmelden")) { server.user = null; showLogin(); throw new Error("Bitte neu anmelden"); }
+  return r;
+}
+const notFound = () => new DOMException("nicht gefunden", "NotFoundError");
+class RemoteFile {
+  constructor(path, meta) { this.kind = "file"; this.path = path; this.name = path.split("/").pop(); this.meta = meta || null; }
+  async getFile() {
+    let text = null, mtime = this.meta?.mtime;
+    const load = async () => { const r = await api("GET", "/api/datei?pfad=" + encodeURIComponent(this.path)); if (r.status === 404) throw notFound(); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).fehler || "Server-Fehler " + r.status); text = await r.text(); mtime = +r.headers.get("X-Mtime") || mtime || Date.now(); };
+    if (mtime == null) await load();
+    return { name: this.name, get lastModified() { return mtime; }, text: async () => { if (text == null) await load(); return text; } };
+  }
+  async createWritable() {
+    let buf = ""; const path = this.path;
+    return { write: async d => { buf += typeof d === "string" ? d : await new Blob([d]).text(); }, close: async () => {
+      const r = await api("PUT", "/api/datei?pfad=" + encodeURIComponent(path), buf);
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).fehler || "Speichern abgelehnt (" + r.status + ")");
+    } };
+  }
+}
+class RemoteDir {
+  constructor(path) { this.kind = "directory"; this.path = path; this.name = path ? path.split("/").pop() : (server.name || "Klassenbuch-Server"); }
+  async list() { const r = await api("GET", "/api/liste?pfad=" + encodeURIComponent(this.path)); if (r.status === 404) return null; if (!r.ok) throw new Error((await r.json().catch(() => ({}))).fehler || "Server-Fehler " + r.status); return r.json(); }
+  async *entries() { for (const e of await this.list() || []) yield [e.name, e.kind === "directory" ? new RemoteDir(apiPath(this.path, e.name)) : new RemoteFile(apiPath(this.path, e.name), e)]; }
+  async getDirectoryHandle(name, opt) {
+    const p = apiPath(this.path, name), l = await this.list();
+    if (!l?.some(e => e.name === name && e.kind === "directory")) {
+      if (!opt?.create) throw notFound();
+      const r = await api("POST", "/api/ordner", { pfad: p }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).fehler || "Ordner nicht angelegt");
+    }
+    return new RemoteDir(p);
+  }
+  async getFileHandle(name, opt) {
+    const p = apiPath(this.path, name);
+    if (!opt?.create) { const l = await this.list(); const e = l?.find(x => x.name === name && x.kind === "file"); if (!e) throw notFound(); return new RemoteFile(p, e); }
+    return new RemoteFile(p);
+  }
+}
+const fmtUhr = ms => new Date(ms).toLocaleString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+async function refreshServerInfo() {
+  if (!server.on) return;
+  try { const r = await fetch("/api/ich", { credentials: "same-origin" }); const j = await r.json(); server.info = j; } catch { }
+  renderServerBanner();
+}
+function renderServerBanner() {
+  const el = $("#srvBanner"); if (!el) return;
+  const i = server.info; if (!server.on || !i) { el.innerHTML = ""; return; }
+  const out = [], now = new Date(), mins = now.getHours() * 60 + now.getMinutes();
+  if (i.ruhezeit) {
+    const [vh, vm] = i.ruhezeit.von.split(":").map(Number), von = vh * 60 + vm, bis = i.ruhezeit.bis.split(":").map(Number).reduce((h, m) => h * 60 + m);
+    const inRuhe = von < bis ? mins >= von && mins < bis : mins >= von || mins < bis;
+    const bald = !inRuhe && ((von - mins + 1440) % 1440) <= 30;
+    if (inRuhe) out.push(`🌙 Ruhezeit von ${i.ruhezeit.von} bis ${i.ruhezeit.bis} Uhr: Das Klassenbuch ist gerade nicht verfügbar. Eingaben bleiben in diesem Browser und werden danach abgeglichen.`);
+    else if (bald) out.push(`🌙 Um ${i.ruhezeit.von} Uhr beginnt die Ruhezeit (bis ${i.ruhezeit.bis} Uhr). Bitte Einträge vorher speichern.`);
+  }
+  for (const p of i.wartung || []) {
+    if (p.zeit - Date.now() > 24 * 3600e3) continue;
+    const meinPc = p.pc === i.rolle;
+    out.push(`🔧 Geplanter Neustart des ${p.pc === "haupt" ? "Haupt-PCs" : "Reserve-PCs"} am ${fmtUhr(p.zeit)} (etwa 10 Minuten)${p.hinweis ? ": " + esc(p.hinweis) : ""}.${meinPc && i.andere ? ` Sie arbeiten gerade auf diesem PC. In der Zeit bitte über <a href="${esc(i.andere)}">den ${p.pc === "haupt" ? "Reserve-PC" : "Haupt-PC"}</a> oder die Startseite arbeiten.` : ""}`);
+  }
+  el.innerHTML = out.map(t => `<div class="warnbox">${t}</div>`).join("");
+}
+function applyServerUser() {
+  if (!server.user || !plan) return;
+  const t = teacherByShort(server.user), id = t ? t.id : "p:" + server.user;
+  if (me !== id) { me = id; localStorage.setItem(ME_KEY, me); ident = null; gb = {}; restoreIdentity(); }
+}
+function showLogin(msg) {
+  const dlg = $("#dlg"); if (dlg.open && dlg.dataset.login) return;
+  dlg.dataset.login = "1"; dlg.style.maxWidth = "430px";
+  let first = false;
+  const draw = m => {
+    dlg.innerHTML = `<h2>📘 Klassenbuch – Anmeldung</h2><p class="hint">${esc(server.name || "Klassenbuch-Server")}. Mit dem eigenen Kürzel und Passwort anmelden.</p>
+      <div class="fields"><label>Kürzel<input type="text" id="lgK" autocomplete="username" autocapitalize="characters" value="${esc($("#lgK")?.value || "")}"></label>
+      <label>Passwort<input type="password" id="lgP" autocomplete="${first ? "new-password" : "current-password"}"></label>
+      ${first ? `<label>Passwort wiederholen<input type="password" id="lgP2" autocomplete="new-password"></label><label class="wide">Einladungscode der Schule<input type="text" id="lgC" autocomplete="off"></label>` : ""}</div>
+      ${m ? `<p class="warn">${esc(m)}</p>` : ""}
+      <div class="row" style="margin-top:10px"><button class="primary" data-lg="ok">${first ? "Zugang anlegen" : "Anmelden"}</button><span class="spacer"></span><button class="ghost" data-lg="first">${first ? "Ich habe schon einen Zugang" : "Zum ersten Mal hier?"}</button></div>
+      <p class="hint">${first ? "Den Einladungscode gibt die Schulleitung oder Administration. Das Passwort (mindestens 8 Zeichen) wählen Sie selbst." : "Passwort vergessen? Die Administration setzt den Zugang zurück."}</p>`;
+    setTimeout(() => (($("#lgK").value ? $("#lgP") : $("#lgK"))).focus(), 30);
+  };
+  draw(msg);
+  const submit = async () => {
+    const k = $("#lgK").value.trim().toUpperCase(), pw = $("#lgP").value;
+    if (!k || !pw) return draw("Bitte Kürzel und Passwort eingeben.");
+    if (first && pw !== $("#lgP2").value) return draw("Die Passwörter stimmen nicht überein.");
+    const r = await api("POST", "/api/anmelden", { kuerzel: k, passwort: pw, code: first ? $("#lgC").value : "" });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return draw(j.fehler || "Anmeldung fehlgeschlagen");
+    server.user = j.kuerzel; delete dlg.dataset.login; dlg.close(); dlg.style.maxWidth = "";
+    dir = new RemoteDir(""); await syncNow(); applyServerUser(); render(); startInterval();
+  };
+  dlg.onclick = e => { const v = e.target.closest("[data-lg]")?.dataset.lg; if (v === "first") { first = !first; draw(); } if (v === "ok") submit(); };
+  dlg.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); submit(); } };
+  dlg.oncancel = e => e.preventDefault();
+  if (!dlg.open) dlg.showModal();
+}
+async function startServerMode() {
+  if (!/^https?:$/.test(location.protocol)) return false;
+  let r; try { r = await fetch("/api/ich", { credentials: "same-origin" }); } catch { return false; }
+  if (r.status !== 200 && r.status !== 401) return false;
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && !("fehler" in j)) return false;
+  server.on = true; server.name = j.server || ""; server.info = j; renderServerBanner();
+  if (r.status === 401) { showLogin(); return true; }
+  server.info = j; server.user = j.kuerzel; dir = new RemoteDir(""); await syncNow(); applyServerUser(); render(); renderServerBanner();
+  return true;
+}
+// Wartung: Status beider PCs, geplante Neustarts (planen nur Admins)
+async function renderMaint() {
+  const w = $("#maintWrap"); if (!w || !server.user) return;
+  let j; try { const r = await api("GET", "/api/wartung"); if (!r.ok) return; j = await r.json(); } catch { return; }
+  const pc = r => r === "haupt" ? "Haupt-PC" : "Reserve-PC";
+  const st = x => !x ? `<span class="hint">noch nie gemeldet</span>` : Date.now() - x.gesehen < 10 * 60e3 ? `<span style="color:var(--ok, #15803d)">● läuft</span> <span class="hint">${esc(x.rechner || "")}${x.ausstehend ? `, ${x.ausstehend} Änderungen warten auf IServ` : ""}${x.iserv_fehler ? ", IServ-Fehler: " + esc(x.iserv_fehler) : ""}</span>` : `<span class="warn">● zuletzt ${deTime(x.gesehen)}${x.aus ? (x.aus === "ruhezeit" ? " (Ruhezeit)" : " (Neustart)") : ""}</span>`;
+  w.innerHTML = `<h3 style="margin:14px 0 6px">Klassenbuch-PCs</h3><table class="list"><tr><th>PC</th><th>Zustand</th><th>Adresse</th></tr>${["haupt", "reserve"].map(r => `<tr><td>${pc(r)}${j.rolle === r ? " (dieser)" : ""}</td><td>${st(j.pcs?.[r])}</td><td class="hint">${esc(j.pcs?.[r]?.adresse || (j.rolle === r ? location.origin : j.andere) || "")}</td></tr>`).join("")}</table>
+    ${j.ruhezeit ? `<p class="hint">Ruhezeit täglich ${j.ruhezeit.von}–${j.ruhezeit.bis} Uhr.</p>` : ""}
+    <h3 style="margin:14px 0 6px">Geplante Neustarts</h3>
+    ${j.wartung?.length ? `<table class="list"><tr><th>PC</th><th>Zeitpunkt</th><th>Hinweis</th><th>von</th><th></th></tr>${j.wartung.map(p => `<tr><td>${pc(p.pc)}</td><td>${fmtUhr(p.zeit)}</td><td>${esc(p.hinweis || "")}</td><td>${esc(p.von)}</td><td>${j.darf ? `<button data-maintdel="${esc(p.id)}">absagen</button>` : ""}</td></tr>`).join("")}</table>` : `<p class="hint">Keine Neustarts geplant.</p>`}
+    ${j.darf ? `<div class="row" style="margin-top:6px"><select id="mPc"><option value="haupt">Haupt-PC</option><option value="reserve">Reserve-PC</option></select><input type="datetime-local" id="mZeit"><input type="text" id="mHinweis" placeholder="Hinweis, z. B. Windows-Updates" style="min-width:220px"><button class="primary" data-act="maintAdd">Neustart planen</button></div>
+      <p class="hint">Beide PCs starten nie gleichzeitig neu (mindestens ${j.abstand} Minuten Abstand), damit immer einer erreichbar ist. Alle sehen 24 Stunden vorher einen Hinweis.</p>` : `<p class="hint">Neustarts plant die Administration.</p>`}`;
+}
+async function logoutServer() {
+  await fetch("/api/abmelden", { method: "POST", credentials: "same-origin" }).catch(() => { });
+  server.user = null; dir = null; ident = null; location.reload();
 }
 async function connectFolder() {
   try { dir = await window.showDirectoryPicker({ id: "klassenbuch", mode: "readwrite" }); } catch { return; }
@@ -1694,6 +1834,7 @@ async function syncNow() {
       if (h.kind !== "file" || !/^vertretung-\d{4}-\d{2}-\d{2}.*\.json$/i.test(name)) continue;
       try { useVplan(JSON.parse(await (await h.getFile()).text()), name); } catch { }
     }
+    if (server.on) { applyServerUser(); refreshServerInfo(); }
     const kb = await dir.getDirectoryHandle("klassenbuch", { create: true });
     // 2) Rollenliste und öffentliche Schlüssel
     if (hasCrypto) {
@@ -2354,6 +2495,12 @@ function renderData() {
   const n = Object.values(doku.docs).filter(d => d.by === myShort() && !d.deleted).length;
   $("#backupInfo").textContent = `${n} eigene Einträge in diesem Browser. Letzte Sicherung als Datei: ${doku.lastExport ? deTime(doku.lastExport) : "noch nie"}.`;
   $("#syncMin").value = String(doku.syncMin);
+  if (server.on) {
+    $("#folderInfo").innerHTML = `Verbunden mit dem Klassenbuch-Server <b>${esc(server.name || location.host)}</b> (${server.info?.rolle === "reserve" ? "Reserve-PC" : "Haupt-PC"}) als <b>${esc(server.user || "–")}</b>. Den Datenordner verwaltet der Server; er ist für Lehrkräfte nicht sichtbar. ${sync.at ? "Letzter Abgleich " + deTime(sync.at) + "." : ""} ${sync.state === "error" ? `<span class="warn">Fehler: ${esc(sync.msg)}</span>` : ""}
+      <div class="row" style="margin-top:6px"><button data-act="serverPw">Passwort für die Anmeldung ändern</button><button data-act="serverLogout">Abmelden</button></div><div id="maintWrap"></div>`;
+    renderMaint();
+    document.querySelectorAll("#tab-data [data-act=connect]").forEach(b => b.hidden = true);
+  } else
   $("#folderInfo").innerHTML = !canFolder && !dir ? `<span class="warn">Dieser Browser kann keinen Ordner verbinden. Bitte am PC Chrome oder Edge verwenden.</span>`
     : dir ? `Verbunden mit <b>${esc(dir.name)}</b>. ${sync.at ? "Letzter Abgleich " + deTime(sync.at) + "." : ""} ${sync.state === "error" ? `<span class="warn">Fehler: ${esc(sync.msg)}</span>` : ""}`
     : sync.state === "ask" ? "Der Ordner war schon verbunden; der Browser fragt nach jedem Neustart einmal nach der Erlaubnis." : "Noch kein Ordner verbunden.";
@@ -2429,6 +2576,7 @@ document.addEventListener("click", e => {
   if (t.dataset.klexc) { const [k, sid] = splitKey(t.dataset.klexc); const a = getDoc(k)?.att?.[sid]; if (a) { setOverride(k, sid, { ...a, exc: true }, "entschuldigt"); renderKl(); } return; }
   if (t.dataset.kledit) { const [k, sid] = splitKey(t.dataset.kledit); klEdit(k, sid); return; }
   if (t.dataset.klday) { const [sid, date] = t.dataset.klday.split("|"); const note = prompt("Begründung (z. B. Entschuldigung der Eltern):", "Entschuldigung liegt vor"); if (note === null) return; for (const [k, d] of allDocs()) if (d.date === date && d.att?.[sid] && !d.att[sid].exc) setOverride(k, sid, { ...d.att[sid], exc: true }, note); renderKl(); return; }
+  if (t.dataset.maintdel) { (async () => { await api("POST", "/api/wartung/absagen", { id: t.dataset.maintdel }); refreshServerInfo(); renderMaint(); })(); return; }
   if (t.dataset.sickdel) { const x = sharedGet("sick", t.dataset.sickdel); doku.sick[t.dataset.sickdel] = { ...x, deleted: true, by: ident.short, savedAt: Date.now() }; saveNow(); scheduleSync(500); renderKl(); return; }
   if (t.dataset.mins) { cur.mins = +t.dataset.mins; renderDoc(); return; }
   if (t.dataset.mode) { setMode(t.dataset.mode); return; }
@@ -2439,6 +2587,20 @@ document.addEventListener("click", e => {
     case "nextWeek": week = addDays(week, 7); render(); break;
     case "today": week = mondayOf(new Date()); dayIdx = Math.min(4, (new Date().getDay() + 6) % 7); render(); break;
     case "loadPlan": $("#filePlan").click(); break;
+    case "serverLogin": showLogin(); break;
+    case "maintAdd": {
+      const z = $("#mZeit").value; if (!z) { toast("Bitte Datum und Uhrzeit wählen"); break; }
+      (async () => { const r = await api("POST", "/api/wartung", { pc: $("#mPc").value, zeit: new Date(z).getTime(), hinweis: $("#mHinweis").value.trim() }); const j = await r.json().catch(() => ({})); if (!r.ok) toast(j.fehler || "Nicht geplant"); else { toast("Neustart geplant"); refreshServerInfo(); } renderMaint(); })();
+      break;
+    }
+    case "serverPw": {
+      const alt = prompt("Bisheriges Passwort für die Anmeldung:"); if (!alt) break;
+      const neu = prompt("Neues Passwort (mindestens 8 Zeichen):"); if (!neu) break;
+      if (prompt("Neues Passwort wiederholen:") !== neu) { toast("Die Passwörter stimmen nicht überein"); break; }
+      (async () => { const r = await api("POST", "/api/passwort", { alt, neu }); const j = await r.json().catch(() => ({})); toast(r.ok ? "Passwort geändert" : j.fehler || "Nicht geändert"); })();
+      break;
+    }
+    case "serverLogout": if (confirm("Vom Klassenbuch-Server abmelden?")) logoutServer(); break;
     case "loadVplan": $("#fileVplan").click(); break;
     case "closeDoc": case "finish": requestClose(); break;
     case "gotoConf": if (!draftChanged() || confirm("Die Stunde ist noch nicht gespeichert. Trotzdem zu den Konflikten wechseln? Die Eingaben bleiben als Entwurf erhalten.")) { const keep = cur.draft; $("#doc").hidden = true; document.body.style.overflow = ""; cur = null; tab = "conf"; render(); void keep; } break;
@@ -2558,7 +2720,7 @@ window.__klassenbuch = { useDir: async h => { dir = h; await syncNow(); }, syncN
 
 startInterval();
 render();
-restoreFolder();
+startServerMode().then(on => { if (!on) restoreFolder(); else { startInterval(); setInterval(refreshServerInfo, 120000); } });
 restoreIdentity();
 if (!canFolder && Object.keys(doku.docs).length && (!doku.lastExport || Date.now() - doku.lastExport > 7 * 864e5)) setTimeout(() => toast("Tipp: Dokumentation sichern (Reiter „Daten“)"), 1200);
 })();
