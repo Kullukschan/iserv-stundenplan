@@ -96,3 +96,87 @@ Erste Zeile = Spaltennamen, bei CSV Trennzeichen Semikolon oder Komma.
 ## Entwicklung
 
 `node tests/smoke-test.js` startet einen kurzen Browser-Test (Playwright).
+
+# Mein Unterricht (App für Lehrkräfte)
+
+`unterricht.html` ist das Gegenstück für Lehrkräfte: Es liest die Plandatei der Stundenplanung (`stundenplan-daten-….json`) und verändert sie nie. Auch diese App ist eine einzelne HTML-Datei ohne Server und läuft am PC, Tablet und Handy.
+
+## Benutzung
+
+1. `unterricht.html` im Browser öffnen, den gemeinsamen Klassenbuch-Ordner verbinden (siehe unten) oder die Plandatei öffnen, und oben rechts auswählen, wer man ist.
+2. **Mein Plan:** eigene Woche mit echten Daten (KW, vor/zurück, Heute). Auf dem Handy erscheint ein Tag mit Tagesreitern. ✏️ = noch offen, ✅ = dokumentiert, ◐ = teilweise.
+3. **Pläne ansehen:** Plan jeder Lehrkraft, jeder Klasse und jeder Schülerin / jedes Schülers. 📖 auf einer Stunde = Eintrag im gemeinsamen Klassenbuch, antippen zum Ansehen (nur lesen).
+4. **Stunde antippen → Dokumentation:**
+   - Thema / Inhalt, Hausaufgaben, eigene Notiz; „Thema übernehmen“ vom letzten Mal.
+   - **Doppelstunden** (gleicher Kurs direkt hintereinander) haben standardmäßig *eine* Doku, mit „Jede Stunde einzeln“ je Stunde einen eigenen Eintrag.
+   - **Anwesenheits-Matrix:** erst Knopf wählen (z. B. „Fehlt“), dann Namen antippen oder mit dem Finger darüberziehen; oder erst Namen markieren, dann den Knopf drücken. Knöpfe: Anwesend, Fehlt, Verspätet und Früher gegangen (mit Minuten), Entschuldigt, Auffälligkeiten (anpassbar unter **Daten**) und „Einzeln bearbeiten“ (z. B. bei einer Doppelstunde nur in der 1. Stunde gefehlt).
+5. **Prüfen und speichern:** Alle Eingaben sind zuerst ein Entwurf. Vor dem Speichern erscheint eine Zusammenfassung mit allen Einträgen; neue und geänderte sind markiert, entfernte werden mit dem alten Wert angezeigt. Jeder Eintrag lässt sich dort anklicken und einzeln korrigieren. Erst „Bestätigen und speichern“ speichert; „Änderungen verwerfen“ lässt den alten Stand unverändert. Die letzten 5 Fassungen jedes Eintrags werden aufgehoben.
+6. **Auswertung (Berichte):** für eine Schülerin / einen Schüler, eine Klasse, einen Jahrgang oder einen Kurs, mit frei wählbarem Zeitraum (Schnellwahl: Woche, Monat, 30 Tage, Halbjahre, Schuljahr). Per Klick auswählbar: Fehlstunden unentschuldigt, entschuldigt, Verspätungen, früher gegangen, jede Auffälligkeit, Notizen, beim Kurs das Kursheft. Der Bericht zeigt Kennzahlen, eine Rangliste mit Balken (Name anklicken → Einzelübersicht) bzw. für ein Kind den Verlauf je Woche und eine Tabelle nach Fach, dazu alle Einzeleinträge mit Datum, Fach und Lehrkraft. „Als PDF speichern“ erzeugt ein druckfertiges A4-Layout, „CSV“ eine Tabelle für Excel.
+7. **Konflikte:** Sitzt ein Kind laut Kurslisten zur selben Zeit in zwei Kursen, erscheint es hier (und als Hinweis im Plan und in der Stunde). Eine der beteiligten Lehrkräfte ordnet es verbindlich einem Kurs zu oder ergänzt eine Erklärung; die Entscheidung steht mit Name und Zeit für alle sichtbar da und lässt sich ändern. Kurse in Schienen ohne eigene Kursliste werden extra gemeldet.
+
+## Gemeinsames Klassenbuch im IServ-Ordner
+
+- Einen IServ-Gruppenordner anlegen (z. B. „Klassenbuch“), auf den alle Lehrkräfte Schreibrechte haben, und dort `unterricht.html` und die Plandatei ablegen.
+- In der App **📁 Ordner verbinden** und diesen Ordner wählen (am Schul-PC als Netzlaufwerk, zu Hause über das IServ-WebDAV-Laufwerk). Das geht in **Chrome und Edge**; der Browser fragt nach jedem Neustart einmal nach der Erlaubnis.
+- Die App legt den Unterordner `klassenbuch` an. **Jede Lehrkraft schreibt nur ihre eigene Datei** `KÜRZEL.json` und liest die Dateien aller anderen. Niemand kann über die App fremde Einträge überschreiben.
+- Abgleich sofort nach jedem Bestätigen und zusätzlich alle 5, 15, 30 oder 60 Minuten (einstellbar). Mehrere Geräte derselben Lehrkraft werden je Eintrag zusammengeführt; der neueste Stand gewinnt.
+- Vor dem Überschreiben der eigenen Datei wird einmal am Tag eine Kopie in `klassenbuch/sicherung` abgelegt.
+- Liegt im Ordner eine Plandatei `stundenplan-daten-….json`, nimmt die App automatisch die neueste. So aktualisieren sich die Pläne aller, sobald die Stundenplanung eine neue Datei ablegt.
+- Ohne Ordner (z. B. iPad, Safari, Firefox) bleiben die Einträge auf dem Gerät; dann unter **Daten** als Datei sichern.
+
+**Grenzen:** Wer Schreibrechte auf den Ordner hat, kann die Dateien außerhalb der App (z. B. im IServ-Dateimodul) löschen oder ändern; dagegen helfen die Sicherungskopien und die IServ-Ordnerrechte. Echte Rechte je Person (z. B. „nur Klassenleitung sieht alles“) gibt es erst mit einer Server-Version. Es handelt sich um personenbezogene Schülerdaten: nur auf dienstlich zugelassenen Geräten nutzen.
+
+
+## Rollen, Schlüssel und Noten
+
+- **Persönlicher Schlüssel:** Unter **Daten** legt jede Person einmal einen Schlüssel mit eigenem Passwort an. Er unterschreibt die eigene Datei (niemand kann in fremdem Namen schreiben; veränderte Dateien werden erkannt und ignoriert) und verschlüsselt die Noten. Der private Teil liegt nur mit dem Passwort verschlüsselt im Ordner (`klassenbuch/schluessel`). „Angemeldet bleiben“ nur am eigenen Dienstgerät.
+- **Rollen:** Wer die Rollenverwaltung einrichtet, wird Admin. Admins bestätigen die Schlüssel der Personen (Fingerabdruck mündlich abgleichen) und vergeben Rollen: Klassenleitung (mit Klassen), Schulsozialarbeit, Schulleitung, Verwaltung, Administration. Personen ohne Stundenplan (Verwaltung, Schulsozialarbeit) werden dort angelegt und erscheinen dann unter „Ich bin“. Die Rollenliste ist vom Admin unterschrieben; Fälschungen werden abgelehnt.
+- **Klassenleitung** (Reiter „Klassenleitung“): Fehlzeiten der eigenen Klassen ändern und entschuldigen, einzeln oder für einen ganzen Tag; die Änderung hat Vorrang vor dem Eintrag der Fachlehrkraft und ist dort mit 🔒 markiert. **Schulleitung** und **Admin** dürfen das für alle Klassen.
+- **Vertretung und Entfall durch die Vertretungsplanung:** Die Vertretungsplanung liegt in der Stundenplanung (siehe unten). Deren Export `vertretung-JJJJ-MM-TT.json` im gemeinsamen Ordner wird beim Abgleich übernommen (oder unter Daten → „Vertretungsplan einlesen“). Die vertretende Lehrkraft sieht die Stunde in „Mein Plan“ (blau gestrichelt, „Vertretung für …“) und dokumentiert sie dort; Entfall erscheint bei allen als durchgestrichene Stunde und zählt in keiner Statistik.
+- **Krankmeldungen** (Verwaltung, Klassenleitung, Schulleitung): Kind und Zeitraum eintragen; in den Stunden erscheint 🤒 und das Kind ist schon als entschuldigt fehlend vorgemerkt.
+- **Noten:** In jeder Stunde unter „Bewertung“ (Note wählen, über Namen wischen) oder im Reiter **Noten** (Übersicht mit Durchschnitt je Art und Gewichtung, CSV, PDF). Noten sind verschlüsselt und liegen **nur auf dem Dienstgerät** (§ 10 Abs. 4 SchulDatenV Berlin), nie im gemeinsamen Ordner und nicht in Sicherungen. Andere Lehrkräfte, Klassenleitung, Schulleitung und Admins sehen sie nicht. Bitte regelmäßig unter **Daten → Sicherung als Datei** sichern (die Noten bleiben darin verschlüsselt) und die Datei auf dem Dienstgerät behalten.
+- **Noten nur bei Anwesenheit:** Wer die ganze Stunde gefehlt hat, kann für diese Stunde keine Note bekommen. Einzige Ausnahme ist unentschuldigtes Fehlen: dafür gibt es das eigene Symbol **⊘ 6** (bei Punkten ⊘ 0), das wie eine 6 zählt. Wird das Fehlen später entschuldigt (z. B. durch die Klassenleitung), zählt ⊘ nicht mehr und ist in der Übersicht durchgestrichen. Wird ein Kind nachträglich als fehlend eingetragen, zeigt die Zusammenfassung seine Note als „wird entfernt“.
+- **Entfall:** In jeder Stunde gibt es den Knopf „🚫 Stunde entfällt“. Grund wählen (Klassenunterricht, Planänderung, Lehrkraft abwesend, Sonstiges) und frei begründen; bei „Sonstiges“ ist die Begründung Pflicht. Die Stunde ist damit dokumentiert, die Anwesenheit muss nicht erfasst werden und zählt in keiner Statistik. Im Plan ist die Karte durchgestrichen mit 🚫.
+- **Sozialform und Leistungsnachweis:** Unter dem Thema lassen sich Sozialformen (Einzel-, Partner-, Gruppenarbeit, Unterrichtsgespräch, Lehrervortrag, Stationenlernen, Präsentation) und ein Leistungsnachweis (Klassenarbeit, Test, Lernkontrolle) antippen.
+- **Reihenübersicht:** Unter Auswertung → „📘 Reihenübersicht“ einen Kurs (oder „Klasse · Fach (alle Kurse)“) und den Zeitraum der Reihe wählen. Das PDF zeigt auf höchstens zwei Seiten jede Stunde mit Thema, Sozialform, Hausaufgaben, Klassenarbeit/Test, Entfall und wer gefehlt hat, dazu die Verteilung der Sozialformen und die Fehlstunden je Kind.
+- **Wer ist mündlich dran?** Der Knopf 🎲 in der Bewertung schlägt 5 anwesende Kinder für eine mündliche Note vor. Kinder mit wenigen oder lange zurückliegenden mündlichen Noten kommen deutlich häufiger dran, der Rest ist Zufall. Auf jeder Kachel steht, wie viele mündliche Noten das Kind im Kurs schon hat.
+- **Arbeitsblatt-Ergebnisse:** Im Reiter Noten „Arbeitsblatt-Ergebnisse importieren“ und alle Ergebnis-PDFs auf einmal auswählen. Name und richtig/falsch/offen werden ausgelesen, die Note nach einem einstellbaren Prozentschlüssel vorgeschlagen; alles lässt sich vor dem Eintragen ändern.
+- **Weitergeben:** Eine digitale Freigabe von Zwischennoten über den Ordner gibt es nicht mehr (§ 10 Abs. 4). Bei Lehrkraft- oder Klassenwechsel auf dem Dienstweg übergeben, z. B. als ausgedruckte Notenübersicht.
+- **Passwort des Schlüssels vergessen:** Die Noten sind dann nicht mehr lesbar, auch nicht für die Administration, weil sie nirgends sonst liegen. Das Passwort deshalb sicher aufbewahren.
+- **Löschfristen:** Die App entfernt automatisch Einträge, die älter als 2 Jahre nach Schuljahresende sind, Krankmeldungen nach Ende des folgenden Schuljahres und Zwischennoten nach Ende des folgenden Schuljahres (§ 16 SchulDatenV Berlin).
+
+**Grenzen:** Die Verschlüsselung schützt das Lesen der Noten wirksam. Löschen oder Überschreiben von Dateien im IServ-Dateimodul kann die App nicht verhindern; dafür gibt es die täglichen Kopien in `klassenbuch/sicherung` und die Sicherung per E-Mail (Ordner `sicherung`). Die erste Rollenliste wird auf jedem Gerät beim ersten Abgleich als vertrauenswürdig gemerkt; deshalb den Admin-Fingerabdruck einmal vergleichen.
+
+## Fachfarben
+
+Stundenplaner und Lehrkräfte-App nutzen dieselben Farben: Deutsch rot, Mathe blau, Englisch und Fremdsprachen orange, Biologie grün, Physik gelbgrün, Chemie dunkelgrün, NaWi hellgrün, WAT grau, Sport weiß, Kunst lila, Sachunterricht türkis, Musik rosa, Gesellschaftswissenschaften braun. Wahlpflichtfächer (Name beginnt mit „WPU“) erscheinen schwarz mit der Farbe ihres Fachbereichs als Streifen. Im Stundenplaner unter Stammdaten → Fächer lässt sich jede Farbe ändern; sie wird mit der Plandatei gespeichert und gilt dann auch in der Lehrkräfte-App.
+
+`node tests/unterricht-test.js` prüft die App im Browser (Playwright) mit `tests/fixtures/plan-beispiel.json`, einschließlich zweier Lehrkräfte an einem gemeinsamen Ordner. `node tests/sicherheit-test.js` prüft Schlüssel, Rollen, verschlüsselte Noten, Freigaben, Klassenleitung, Krankmeldungen, Arbeitsblatt-Import und das Erkennen veränderter Dateien. `node tests/vertretung-test.js` prüft den Weg Vertretungsplanung → Exportdatei → Klassenbuch.
+
+## Vertretungsplanung (in der Stundenplanung)
+
+Reiter **Vertretung** in `stundenplan.html`, nur im Admin-Modus (Admin-Passwort).
+
+1. Tag wählen, unter „Wer fehlt?“ die abwesenden Lehrkräfte (oder andere Personen, z. B. Schulsozialarbeit) mit Zeitraum eintragen.
+2. Alle betroffenen Stunden erscheinen. Je Stunde „Vertretung durch …“ (zuerst Lehrkräfte, die zu der Zeit frei sind, sortiert nach Zahl der Vertretungen an dem Tag) oder „🚫 Entfall“, dazu ein Hinweis.
+3. „Drucken“ für den Aushang, **„Für das Klassenbuch exportieren“** speichert `vertretung-JJJJ-MM-TT.json`. Diese Datei in den gemeinsamen Ordner neben die Plandatei legen.
+
+Abwesenheiten und Gründe bleiben nur in diesem Browser; sie stehen weder in der Plandatei noch in der Exportdatei. Wird der Plan eines Tages nach dem Export geändert, weist die Seite darauf hin, neu zu exportieren; das Klassenbuch übernimmt immer die neueste Datei eines Tages.
+
+## Klassenbuch über einen Schul-PC (Vermittler)
+
+Statt dass jede Lehrkraft den IServ-Ordner selbst verbindet, kann ein Schul-PC das Klassenbuch bereitstellen
+(Ordner `vermittler/`, Anleitung für die IT in `vermittler/README.md`):
+
+- Die Lehrkräfte öffnen `Klassenbuch-oeffnen.html` auf ihrem Dienstgerät (Gerätezertifikat der Schule) und melden sich
+  mit Kürzel, Passwort und Code aus einer Authenticator-App an (beim ersten Mal mit einem persönlichen Einladungscode).
+  Den IServ-Ordner sehen sie nie.
+- Jede Lehrkraft sieht nur Einträge ihrer Kurse, ihrer Klassen (Klassenleitung) und ihrer Vertretungsstunden.
+- Zwischennoten bleiben auf dem Dienstgerät, Löschfristen werden automatisch angewandt (Berliner Schuldatenverordnung).
+- Nur der Vermittler kennt das IServ-Dienstkonto und setzt die Regeln durch: jede Person schreibt nur ihre eigene Datei.
+- Ein Reserve-PC hält immer eine Kopie; die Startseite nimmt automatisch den erreichbaren PC.
+- Start beim Hochfahren **ohne Anmeldung** (Windows-Aufgabe als SYSTEM über `windows\Vermittler-einrichten.bat`,
+  unter Linux als systemd-Dienst). Einschalten per BIOS-Zeitschaltung oder Wake-on-LAN, Ausschalten durch IServ.
+- Ruhezeit (Standard 22–5 Uhr), in der App geplante Neustarts für Updates, tägliche ZIP-Sicherungen.
+
+Tests: `node tests/vermittler-test.js` und `python3 tests/vermittler-geraete-test.py` (brauchen `pip install wsgidav cheroot cryptography`).

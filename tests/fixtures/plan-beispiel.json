@@ -1,0 +1,2122 @@
+{
+ "version": 2,
+ "departments": [
+  {
+   "id": "a13sgayz",
+   "name": "Grundstufe",
+   "days": [
+    [
+     {
+      "id": "z1ijjdov",
+      "type": "lesson",
+      "label": "1",
+      "from": "08:00",
+      "to": "08:45"
+     },
+     {
+      "id": "z80kahly",
+      "type": "lesson",
+      "label": "2",
+      "from": "08:55",
+      "to": "09:40"
+     },
+     {
+      "id": "zcb9ltwf",
+      "type": "break",
+      "label": "Pause",
+      "from": "09:40",
+      "to": "10:00"
+     },
+     {
+      "id": "zojvwc1g",
+      "type": "lesson",
+      "label": "3",
+      "from": "10:00",
+      "to": "10:45"
+     },
+     {
+      "id": "zqj7rgl0",
+      "type": "lesson",
+      "label": "4",
+      "from": "10:50",
+      "to": "11:35"
+     },
+     {
+      "id": "zep34rdn",
+      "type": "break",
+      "label": "Pause",
+      "from": "11:35",
+      "to": "11:50"
+     },
+     {
+      "id": "zw9ivmjf",
+      "type": "lesson",
+      "label": "5",
+      "from": "11:50",
+      "to": "12:35"
+     },
+     {
+      "id": "ztn1m63w",
+      "type": "lesson",
+      "label": "6",
+      "from": "12:40",
+      "to": "13:25"
+     }
+    ],
+    [
+     {
+      "id": "ztuqrfe6",
+      "type": "lesson",
+      "label": "1",
+      "from": "08:00",
+      "to": "08:45"
+     },
+     {
+      "id": "zc66jmit",
+      "type": "lesson",
+      "label": "2",
+      "from": "08:50",
+      "to": "09:35"
+     },
+     {
+      "id": "zqfe3zk1",
+      "type": "break",
+      "label": "Pause",
+      "from": "09:35",
+      "to": "09:55"
+     },
+     {
+      "id": "z90oqgyf",
+      "type": "lesson",
+      "label": "3",
+      "from": "09:55",
+      "to": "10:40"
+     },
+     {
+      "id": "zgmzdxyk",
+      "type": "lesson",
+      "label": "4",
+      "from": "10:45",
+      "to": "11:30"
+     },
+     {
+      "id": "zkf7oaik",
+      "type": "break",
+      "label": "Pause",
+      "from": "11:30",
+      "to": "11:45"
+     },
+     {
+      "id": "z4v34j29",
+      "type": "lesson",
+      "label": "5",
+      "from": "11:45",
+      "to": "12:30"
+     },
+     {
+      "id": "zsq7dpef",
+      "type": "lesson",
+      "label": "6",
+      "from": "12:35",
+      "to": "13:20"
+     }
+    ],
+    [
+     {
+      "id": "znu90cxx",
+      "type": "lesson",
+      "label": "1",
+      "from": "08:00",
+      "to": "08:45"
+     },
+     {
+      "id": "zrmxo5fl",
+      "type": "lesson",
+      "label": "2",
+      "from": "08:50",
+      "to": "09:35"
+     },
+     {
+      "id": "zidyhgqv",
+      "type": "break",
+      "label": "Pause",
+      "from": "09:35",
+      "to": "09:55"
+     },
+     {
+      "id": "zmbudkg0",
+      "type": "lesson",
+      "label": "3",
+      "from": "09:55",
+      "to": "10:40"
+     },
+     {
+      "id": "zjos1njx",
+      "type": "lesson",
+      "label": "4",
+      "from": "10:45",
+      "to": "11:30"
+     },
+     {
+      "id": "z02etph7",
+      "type": "break",
+      "label": "Pause",
+      "from": "11:30",
+      "to": "11:45"
+     },
+     {
+      "id": "ze9613ww",
+      "type": "lesson",
+      "label": "5",
+      "from": "11:45",
+      "to": "12:30"
+     },
+     {
+      "id": "zg6ckltw",
+      "type": "lesson",
+      "label": "6",
+      "from": "12:35",
+      "to": "13:20"
+     }
+    ],
+    [
+     {
+      "id": "z2qvjg8r",
+      "type": "lesson",
+      "label": "1",
+      "from": "08:00",
+      "to": "08:45"
+     },
+     {
+      "id": "zsf270b8",
+      "type": "lesson",
+      "label": "2",
+      "from": "08:50",
+      "to": "09:35"
+     },
+     {
+      "id": "zlw19r69",
+      "type": "break",
+      "label": "Pause",
+      "from": "09:35",
+      "to": "09:55"
+     },
+     {
+      "id": "zolv70dk",
+      "type": "lesson",
+      "label": "3",
+      "from": "09:55",
+      "to": "10:40"
+     },
+     {
+      "id": "znqug8me",
+      "type": "lesson",
+      "label": "4",
+      "from": "10:45",
+      "to": "11:30"
+     },
+     {
+      "id": "zs2gd1b7",
+      "type": "break",
+      "label": "Pause",
+      "from": "11:30",
+      "to": "11:45"
+     },
+     {
+      "id": "zk92za2p",
+      "type": "lesson",
+      "label": "5",
+      "from": "11:45",
+      "to": "12:30"
+     },
+     {
+      "id": "zwidc07y",
+      "type": "lesson",
+      "label": "6",
+      "from": "12:35",
+      "to": "13:20"
+     }
+    ],
+    [
+     {
+      "id": "z0b4t9zw",
+      "type": "lesson",
+      "label": "1",
+      "from": "08:00",
+      "to": "08:45"
+     },
+     {
+      "id": "zw4iuyik",
+      "type": "lesson",
+      "label": "2",
+      "from": "08:50",
+      "to": "09:35"
+     },
+     {
+      "id": "z1tq6foz",
+      "type": "break",
+      "label": "Pause",
+      "from": "09:35",
+      "to": "09:55"
+     },
+     {
+      "id": "zumnjf9z",
+      "type": "lesson",
+      "label": "3",
+      "from": "09:55",
+      "to": "10:40"
+     },
+     {
+      "id": "zq9770hx",
+      "type": "lesson",
+      "label": "4",
+      "from": "10:45",
+      "to": "11:30"
+     },
+     {
+      "id": "z3lknddz",
+      "type": "break",
+      "label": "Pause",
+      "from": "11:30",
+      "to": "11:45"
+     },
+     {
+      "id": "z6h2g9jg",
+      "type": "lesson",
+      "label": "5",
+      "from": "11:45",
+      "to": "12:30"
+     },
+     {
+      "id": "zpmkgj89",
+      "type": "lesson",
+      "label": "6",
+      "from": "12:35",
+      "to": "13:20"
+     }
+    ]
+   ],
+   "tafel": {
+    "subjects": []
+   }
+  },
+  {
+   "id": "ah6w6ykt",
+   "name": "Sekundarstufe",
+   "days": [
+    [
+     {
+      "id": "zpgatrx0",
+      "type": "lesson",
+      "label": "1",
+      "from": "07:55",
+      "to": "08:40"
+     },
+     {
+      "id": "zrao24dq",
+      "type": "lesson",
+      "label": "2",
+      "from": "08:45",
+      "to": "09:30"
+     },
+     {
+      "id": "z4v1hu6c",
+      "type": "break",
+      "label": "Pause",
+      "from": "09:30",
+      "to": "09:50"
+     },
+     {
+      "id": "zi8s3n5j",
+      "type": "lesson",
+      "label": "3",
+      "from": "09:50",
+      "to": "10:35"
+     },
+     {
+      "id": "zhutlq0z",
+      "type": "lesson",
+      "label": "4",
+      "from": "10:40",
+      "to": "11:25"
+     },
+     {
+      "id": "zxt8zqtf",
+      "type": "break",
+      "label": "Pause",
+      "from": "11:25",
+      "to": "11:40"
+     },
+     {
+      "id": "zynig7sw",
+      "type": "lesson",
+      "label": "5",
+      "from": "11:40",
+      "to": "12:25"
+     },
+     {
+      "id": "zjy1yhp4",
+      "type": "lesson",
+      "label": "6",
+      "from": "12:30",
+      "to": "13:15"
+     },
+     {
+      "id": "z0s3qwuz",
+      "type": "break",
+      "label": "Mittag",
+      "from": "13:15",
+      "to": "14:00"
+     },
+     {
+      "id": "zwmynr96",
+      "type": "lesson",
+      "label": "7",
+      "from": "14:00",
+      "to": "14:45"
+     },
+     {
+      "id": "zjb26iwe",
+      "type": "lesson",
+      "label": "8",
+      "from": "14:50",
+      "to": "15:35"
+     }
+    ],
+    [
+     {
+      "id": "z1bz59v1",
+      "type": "lesson",
+      "label": "1",
+      "from": "07:55",
+      "to": "08:40"
+     },
+     {
+      "id": "z6cbnk5v",
+      "type": "lesson",
+      "label": "2",
+      "from": "08:45",
+      "to": "09:30"
+     },
+     {
+      "id": "zwd735q0",
+      "type": "break",
+      "label": "Pause",
+      "from": "09:30",
+      "to": "09:50"
+     },
+     {
+      "id": "znu6uopa",
+      "type": "lesson",
+      "label": "3",
+      "from": "09:50",
+      "to": "10:35"
+     },
+     {
+      "id": "z17cinr3",
+      "type": "lesson",
+      "label": "4",
+      "from": "10:40",
+      "to": "11:25"
+     },
+     {
+      "id": "z7obpujd",
+      "type": "break",
+      "label": "Pause",
+      "from": "11:25",
+      "to": "11:40"
+     },
+     {
+      "id": "zmwt0zqh",
+      "type": "lesson",
+      "label": "5",
+      "from": "11:40",
+      "to": "12:25"
+     },
+     {
+      "id": "z3bzabia",
+      "type": "lesson",
+      "label": "6",
+      "from": "12:30",
+      "to": "13:15"
+     },
+     {
+      "id": "z7gadqpe",
+      "type": "break",
+      "label": "Mittag",
+      "from": "13:15",
+      "to": "14:00"
+     },
+     {
+      "id": "zvv0p9kl",
+      "type": "lesson",
+      "label": "7",
+      "from": "14:00",
+      "to": "14:45"
+     },
+     {
+      "id": "zku56blk",
+      "type": "lesson",
+      "label": "8",
+      "from": "14:50",
+      "to": "15:35"
+     }
+    ],
+    [
+     {
+      "id": "zjvdniic",
+      "type": "lesson",
+      "label": "1",
+      "from": "07:55",
+      "to": "08:40"
+     },
+     {
+      "id": "z1vl0ow7",
+      "type": "lesson",
+      "label": "2",
+      "from": "08:45",
+      "to": "09:30"
+     },
+     {
+      "id": "ze0y4lj3",
+      "type": "break",
+      "label": "Pause",
+      "from": "09:30",
+      "to": "09:50"
+     },
+     {
+      "id": "ztgj570r",
+      "type": "lesson",
+      "label": "3",
+      "from": "09:50",
+      "to": "10:35"
+     },
+     {
+      "id": "zx7ijlje",
+      "type": "lesson",
+      "label": "4",
+      "from": "10:40",
+      "to": "11:25"
+     },
+     {
+      "id": "z1skf9l8",
+      "type": "break",
+      "label": "Pause",
+      "from": "11:25",
+      "to": "11:40"
+     },
+     {
+      "id": "ziyjpgs9",
+      "type": "lesson",
+      "label": "5",
+      "from": "11:40",
+      "to": "12:25"
+     },
+     {
+      "id": "zx5ihu7g",
+      "type": "lesson",
+      "label": "6",
+      "from": "12:30",
+      "to": "13:15"
+     },
+     {
+      "id": "zfkzao7m",
+      "type": "break",
+      "label": "Mittag",
+      "from": "13:15",
+      "to": "14:00"
+     },
+     {
+      "id": "z8pdp2oj",
+      "type": "lesson",
+      "label": "7",
+      "from": "14:00",
+      "to": "14:45"
+     },
+     {
+      "id": "zx4oi90p",
+      "type": "lesson",
+      "label": "8",
+      "from": "14:50",
+      "to": "15:35"
+     }
+    ],
+    [
+     {
+      "id": "zospy45t",
+      "type": "lesson",
+      "label": "1",
+      "from": "07:55",
+      "to": "08:40"
+     },
+     {
+      "id": "z4nbc7cu",
+      "type": "lesson",
+      "label": "2",
+      "from": "08:45",
+      "to": "09:30"
+     },
+     {
+      "id": "zf2kgk7u",
+      "type": "break",
+      "label": "Pause",
+      "from": "09:30",
+      "to": "09:50"
+     },
+     {
+      "id": "z8c9zwlu",
+      "type": "lesson",
+      "label": "3",
+      "from": "09:50",
+      "to": "10:35"
+     },
+     {
+      "id": "zxv83t2d",
+      "type": "lesson",
+      "label": "4",
+      "from": "10:40",
+      "to": "11:25"
+     },
+     {
+      "id": "zoe5xvwd",
+      "type": "break",
+      "label": "Pause",
+      "from": "11:25",
+      "to": "11:40"
+     },
+     {
+      "id": "z0meobzd",
+      "type": "lesson",
+      "label": "5",
+      "from": "11:40",
+      "to": "12:25"
+     },
+     {
+      "id": "z4yoqm61",
+      "type": "lesson",
+      "label": "6",
+      "from": "12:30",
+      "to": "13:15"
+     },
+     {
+      "id": "z0jn2tdb",
+      "type": "break",
+      "label": "Mittag",
+      "from": "13:15",
+      "to": "14:00"
+     },
+     {
+      "id": "zsi0w671",
+      "type": "lesson",
+      "label": "7",
+      "from": "14:00",
+      "to": "14:45"
+     },
+     {
+      "id": "zagl19u1",
+      "type": "lesson",
+      "label": "8",
+      "from": "14:50",
+      "to": "15:35"
+     }
+    ],
+    [
+     {
+      "id": "zi03ieh9",
+      "type": "lesson",
+      "label": "1",
+      "from": "07:55",
+      "to": "08:40"
+     },
+     {
+      "id": "z5w9f83y",
+      "type": "lesson",
+      "label": "2",
+      "from": "08:45",
+      "to": "09:30"
+     },
+     {
+      "id": "z3mg2z64",
+      "type": "break",
+      "label": "Pause",
+      "from": "09:30",
+      "to": "09:50"
+     },
+     {
+      "id": "z7upkogq",
+      "type": "lesson",
+      "label": "3",
+      "from": "09:50",
+      "to": "10:35"
+     },
+     {
+      "id": "zn7tld2w",
+      "type": "lesson",
+      "label": "4",
+      "from": "10:40",
+      "to": "11:25"
+     },
+     {
+      "id": "zq5g7sc5",
+      "type": "break",
+      "label": "Pause",
+      "from": "11:25",
+      "to": "11:40"
+     },
+     {
+      "id": "z1uhcvmh",
+      "type": "lesson",
+      "label": "5",
+      "from": "11:40",
+      "to": "12:25"
+     },
+     {
+      "id": "z1arnpah",
+      "type": "lesson",
+      "label": "6",
+      "from": "12:30",
+      "to": "13:15"
+     },
+     {
+      "id": "zhithm0i",
+      "type": "break",
+      "label": "Mittag",
+      "from": "13:15",
+      "to": "14:00"
+     },
+     {
+      "id": "zwif0n3j",
+      "type": "lesson",
+      "label": "7",
+      "from": "14:00",
+      "to": "14:45"
+     },
+     {
+      "id": "z1qmn4fe",
+      "type": "lesson",
+      "label": "8",
+      "from": "14:50",
+      "to": "15:35"
+     }
+    ]
+   ]
+  }
+ ],
+ "teachers": [
+  {
+   "id": "t034jtet",
+   "short": "MÜL",
+   "name": "Frau Müller"
+  },
+  {
+   "id": "t2maxvcr",
+   "short": "SCH",
+   "name": "Herr Schmidt",
+   "blocks": [
+    {
+     "day": 4,
+     "from": "00:00",
+     "to": "23:59",
+     "hard": true
+    }
+   ]
+  },
+  {
+   "id": "taz12oj2",
+   "short": "KRA",
+   "name": "Frau Kraus"
+  },
+  {
+   "id": "tv06g6rb",
+   "short": "YIL",
+   "name": "Herr Yilmaz",
+   "blocks": [
+    {
+     "day": 0,
+     "from": "07:00",
+     "to": "08:45",
+     "hard": false
+    }
+   ]
+  }
+ ],
+ "classes": [
+  {
+   "id": "cbe54ytj",
+   "name": "3a",
+   "departmentId": "a13sgayz"
+  },
+  {
+   "id": "cnierdys",
+   "name": "4a",
+   "departmentId": "a13sgayz"
+  },
+  {
+   "id": "c32k97jf",
+   "name": "7a",
+   "departmentId": "ah6w6ykt"
+  },
+  {
+   "id": "crsl094t",
+   "name": "8b",
+   "departmentId": "ah6w6ykt"
+  }
+ ],
+ "rooms": [
+  {
+   "id": "rrj5yv2i",
+   "name": "101",
+   "seats": 30
+  },
+  {
+   "id": "r7y6214u",
+   "name": "102",
+   "seats": 30
+  },
+  {
+   "id": "rp3f75td",
+   "name": "Bio-Raum",
+   "seats": 28
+  },
+  {
+   "id": "r70pcnoy",
+   "name": "Turnhalle",
+   "seats": 60,
+   "blocks": [
+    {
+     "day": 1,
+     "from": "13:00",
+     "to": "18:00",
+     "hard": true
+    }
+   ]
+  },
+  {
+   "id": "ridp80w1",
+   "name": "Werkraum",
+   "seats": 20
+  }
+ ],
+ "students": [
+  {
+   "id": "s0_0",
+   "name": "Mia Schulz",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_1",
+   "name": "Ben Lange",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_2",
+   "name": "Emma Zimmermann",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_3",
+   "name": "Paul Wolf",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_4",
+   "name": "Hannah Wagner",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_5",
+   "name": "Leon Weber",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_6",
+   "name": "Sofia Kaya",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_7",
+   "name": "Noah Otto",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_8",
+   "name": "Lina Nowak",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_9",
+   "name": "Elias Schröder",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_10",
+   "name": "Ella Peters",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_11",
+   "name": "Finn Berg",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_12",
+   "name": "Clara Krüger",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_13",
+   "name": "Jonas Braun",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_14",
+   "name": "Lea Jung",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_15",
+   "name": "Luis Becker",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_16",
+   "name": "Marie Demir",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_17",
+   "name": "Emil Hartmann",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_18",
+   "name": "Frieda Haas",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_19",
+   "name": "Anton Yildiz",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_20",
+   "name": "Ida Fischer",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s0_21",
+   "name": "Mats Lorenz",
+   "classId": "cbe54ytj"
+  },
+  {
+   "id": "s1_0",
+   "name": "Leon Yildiz",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_1",
+   "name": "Sofia Fischer",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_2",
+   "name": "Noah Lorenz",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_3",
+   "name": "Lina Sommer",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_4",
+   "name": "Elias Hoffmann",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_5",
+   "name": "Ella Neumann",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_6",
+   "name": "Finn Vogel",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_7",
+   "name": "Clara Schulz",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_8",
+   "name": "Jonas Lange",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_9",
+   "name": "Lea Zimmermann",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_10",
+   "name": "Luis Wolf",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_11",
+   "name": "Marie Wagner",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_12",
+   "name": "Emil Weber",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_13",
+   "name": "Frieda Kaya",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_14",
+   "name": "Anton Otto",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_15",
+   "name": "Ida Nowak",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_16",
+   "name": "Mats Schröder",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_17",
+   "name": "Zoe Peters",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_18",
+   "name": "Karim Berg",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_19",
+   "name": "Aylin Krüger",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_20",
+   "name": "Milan Braun",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s1_21",
+   "name": "Mia Jung",
+   "classId": "cnierdys"
+  },
+  {
+   "id": "s2_0",
+   "name": "Ella Krüger",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_1",
+   "name": "Finn Braun",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_2",
+   "name": "Clara Jung",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_3",
+   "name": "Jonas Becker",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_4",
+   "name": "Lea Demir",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_5",
+   "name": "Luis Hartmann",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_6",
+   "name": "Marie Haas",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_7",
+   "name": "Emil Yildiz",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_8",
+   "name": "Frieda Fischer",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_9",
+   "name": "Anton Lorenz",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_10",
+   "name": "Ida Sommer",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_11",
+   "name": "Mats Hoffmann",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_12",
+   "name": "Zoe Neumann",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_13",
+   "name": "Karim Vogel",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_14",
+   "name": "Aylin Schulz",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_15",
+   "name": "Milan Lange",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_16",
+   "name": "Mia Zimmermann",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_17",
+   "name": "Ben Wolf",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_18",
+   "name": "Emma Wagner",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_19",
+   "name": "Paul Weber",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_20",
+   "name": "Hannah Kaya",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s2_21",
+   "name": "Leon Otto",
+   "classId": "c32k97jf"
+  },
+  {
+   "id": "s3_0",
+   "name": "Luis Weber",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_1",
+   "name": "Marie Kaya",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_2",
+   "name": "Emil Otto",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_3",
+   "name": "Frieda Nowak",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_4",
+   "name": "Anton Schröder",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_5",
+   "name": "Ida Peters",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_6",
+   "name": "Mats Berg",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_7",
+   "name": "Zoe Krüger",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_8",
+   "name": "Karim Braun",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_9",
+   "name": "Aylin Jung",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_10",
+   "name": "Milan Becker",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_11",
+   "name": "Mia Demir",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_12",
+   "name": "Ben Hartmann",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_13",
+   "name": "Emma Haas",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_14",
+   "name": "Paul Yildiz",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_15",
+   "name": "Hannah Fischer",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_16",
+   "name": "Leon Lorenz",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_17",
+   "name": "Sofia Sommer",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_18",
+   "name": "Noah Hoffmann",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_19",
+   "name": "Lina Neumann",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_20",
+   "name": "Elias Vogel",
+   "classId": "crsl094t"
+  },
+  {
+   "id": "s3_21",
+   "name": "Ella Schulz",
+   "classId": "crsl094t"
+  }
+ ],
+ "courses": [
+  {
+   "id": "kxe4jl6a",
+   "subject": "Mathe",
+   "teacherId": "t034jtet",
+   "classIds": [
+    "cbe54ytj"
+   ],
+   "hours": 5,
+   "roomId": ""
+  },
+  {
+   "id": "kewzpz5f",
+   "subject": "Deutsch",
+   "teacherId": "t2maxvcr",
+   "classIds": [
+    "cbe54ytj"
+   ],
+   "hours": 5,
+   "roomId": ""
+  },
+  {
+   "id": "kgdz891u",
+   "subject": "Sport",
+   "teacherId": "taz12oj2",
+   "classIds": [
+    "cbe54ytj",
+    "cnierdys"
+   ],
+   "hours": 3,
+   "roomId": "r70pcnoy"
+  },
+  {
+   "id": "ku7qlsa9",
+   "subject": "Mathe",
+   "teacherId": "t034jtet",
+   "classIds": [
+    "cnierdys"
+   ],
+   "hours": 5,
+   "roomId": ""
+  },
+  {
+   "id": "kbriyyvt",
+   "subject": "Deutsch",
+   "teacherId": "t2maxvcr",
+   "classIds": [
+    "cnierdys"
+   ],
+   "hours": 5,
+   "roomId": ""
+  },
+  {
+   "id": "kgdseyx6",
+   "subject": "Sachunterricht",
+   "teacherId": "taz12oj2",
+   "classIds": [
+    "cnierdys"
+   ],
+   "hours": 3,
+   "roomId": ""
+  },
+  {
+   "id": "kkcraqva",
+   "subject": "Mathe",
+   "teacherId": "tv06g6rb",
+   "classIds": [
+    "c32k97jf"
+   ],
+   "hours": 4,
+   "roomId": ""
+  },
+  {
+   "id": "ky4gw74x",
+   "subject": "Englisch",
+   "teacherId": "tv06g6rb",
+   "classIds": [
+    "c32k97jf"
+   ],
+   "hours": 4,
+   "roomId": ""
+  },
+  {
+   "id": "k3uyu29z",
+   "subject": "Biologie",
+   "teacherId": "taz12oj2",
+   "classIds": [
+    "c32k97jf"
+   ],
+   "hours": 2,
+   "roomId": "rp3f75td"
+  },
+  {
+   "id": "ktzdassr",
+   "subject": "Mathe",
+   "teacherId": "t034jtet",
+   "classIds": [
+    "crsl094t"
+   ],
+   "hours": 4,
+   "roomId": ""
+  },
+  {
+   "id": "k16rl5r9",
+   "subject": "Deutsch",
+   "teacherId": "t2maxvcr",
+   "classIds": [
+    "crsl094t"
+   ],
+   "hours": 4,
+   "roomId": ""
+  },
+  {
+   "id": "kqjuq4dx",
+   "subject": "Sport",
+   "teacherId": "taz12oj2",
+   "classIds": [
+    "c32k97jf",
+    "crsl094t"
+   ],
+   "hours": 3,
+   "roomId": "r70pcnoy"
+  },
+  {
+   "id": "kxs7na9q",
+   "subject": "WPU Spanisch",
+   "teacherId": "tv06g6rb",
+   "classIds": [
+    "c32k97jf",
+    "crsl094t"
+   ],
+   "hours": 3,
+   "roomId": ""
+  },
+  {
+   "id": "kl1jzipx",
+   "subject": "WPU Technik",
+   "teacherId": "taz12oj2",
+   "classIds": [
+    "c32k97jf",
+    "crsl094t"
+   ],
+   "hours": 3,
+   "roomId": "ridp80w1"
+  },
+  {
+   "id": "kptngwv8",
+   "subject": "WPU Französisch",
+   "teacherId": "t034jtet",
+   "classIds": [
+    "c32k97jf",
+    "crsl094t"
+   ],
+   "hours": 4,
+   "roomId": ""
+  }
+ ],
+ "lessons": [
+  {
+   "id": "l62u66to",
+   "courseId": "kxs7na9q",
+   "day": 3,
+   "deptId": "ah6w6ykt",
+   "slotId": "z4nbc7cu",
+   "roomId": "rrj5yv2i",
+   "bandId": "siu9zxnx",
+   "bandLessonId": "bhdq0b37"
+  },
+  {
+   "id": "l2t47hct",
+   "courseId": "kl1jzipx",
+   "day": 3,
+   "deptId": "ah6w6ykt",
+   "slotId": "z4nbc7cu",
+   "roomId": "ridp80w1",
+   "bandId": "siu9zxnx",
+   "bandLessonId": "bhdq0b37"
+  },
+  {
+   "id": "ldv8tdk3",
+   "courseId": "kptngwv8",
+   "day": 3,
+   "deptId": "ah6w6ykt",
+   "slotId": "z4nbc7cu",
+   "roomId": "rp3f75td",
+   "bandId": "siu9zxnx",
+   "bandLessonId": "bhdq0b37"
+  },
+  {
+   "id": "lqh72qja",
+   "courseId": "kxs7na9q",
+   "day": 2,
+   "deptId": "ah6w6ykt",
+   "slotId": "zx5ihu7g",
+   "roomId": "r7y6214u",
+   "bandId": "siu9zxnx",
+   "bandLessonId": "b6yuhc36"
+  },
+  {
+   "id": "lm998q0h",
+   "courseId": "kl1jzipx",
+   "day": 2,
+   "deptId": "ah6w6ykt",
+   "slotId": "zx5ihu7g",
+   "roomId": "ridp80w1",
+   "bandId": "siu9zxnx",
+   "bandLessonId": "b6yuhc36"
+  },
+  {
+   "id": "l0psx102",
+   "courseId": "kptngwv8",
+   "day": 2,
+   "deptId": "ah6w6ykt",
+   "slotId": "zx5ihu7g",
+   "roomId": "rp3f75td",
+   "bandId": "siu9zxnx",
+   "bandLessonId": "b6yuhc36"
+  },
+  {
+   "id": "lgy7gfwt",
+   "courseId": "kxs7na9q",
+   "day": 0,
+   "deptId": "ah6w6ykt",
+   "slotId": "zynig7sw",
+   "roomId": "rrj5yv2i",
+   "bandId": "siu9zxnx",
+   "bandLessonId": "by624ahq"
+  },
+  {
+   "id": "lxl95yum",
+   "courseId": "kl1jzipx",
+   "day": 0,
+   "deptId": "ah6w6ykt",
+   "slotId": "zynig7sw",
+   "roomId": "ridp80w1",
+   "bandId": "siu9zxnx",
+   "bandLessonId": "by624ahq"
+  },
+  {
+   "id": "lx6r1scl",
+   "courseId": "kptngwv8",
+   "day": 0,
+   "deptId": "ah6w6ykt",
+   "slotId": "zynig7sw",
+   "roomId": "r7y6214u",
+   "bandId": "siu9zxnx",
+   "bandLessonId": "by624ahq"
+  },
+  {
+   "id": "lt9yxj13",
+   "courseId": "kewzpz5f",
+   "day": 3,
+   "deptId": "a13sgayz",
+   "slotId": "zsf270b8",
+   "roomId": "r7y6214u"
+  },
+  {
+   "id": "le3rcn1f",
+   "courseId": "kewzpz5f",
+   "day": 0,
+   "deptId": "a13sgayz",
+   "slotId": "zqj7rgl0",
+   "roomId": "r7y6214u"
+  },
+  {
+   "id": "l4dy000c",
+   "courseId": "kewzpz5f",
+   "day": 2,
+   "deptId": "a13sgayz",
+   "slotId": "znu90cxx",
+   "roomId": "rp3f75td"
+  },
+  {
+   "id": "lty0zdps",
+   "courseId": "kewzpz5f",
+   "day": 1,
+   "deptId": "a13sgayz",
+   "slotId": "zgmzdxyk",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "l1bba4ys",
+   "courseId": "kewzpz5f",
+   "day": 0,
+   "deptId": "a13sgayz",
+   "slotId": "z80kahly",
+   "roomId": "rp3f75td"
+  },
+  {
+   "id": "lt5ua62p",
+   "courseId": "kbriyyvt",
+   "day": 3,
+   "deptId": "a13sgayz",
+   "slotId": "zolv70dk",
+   "roomId": "r7y6214u"
+  },
+  {
+   "id": "lbabu5ty",
+   "courseId": "kbriyyvt",
+   "day": 2,
+   "deptId": "a13sgayz",
+   "slotId": "zmbudkg0",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "lboiq20t",
+   "courseId": "kbriyyvt",
+   "day": 2,
+   "deptId": "a13sgayz",
+   "slotId": "zrmxo5fl",
+   "roomId": "rp3f75td"
+  },
+  {
+   "id": "lzfbykxv",
+   "courseId": "kbriyyvt",
+   "day": 2,
+   "deptId": "a13sgayz",
+   "slotId": "zjos1njx",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "lt4ywf67",
+   "courseId": "kbriyyvt",
+   "day": 3,
+   "deptId": "a13sgayz",
+   "slotId": "znqug8me",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "lgo2gwie",
+   "courseId": "kkcraqva",
+   "day": 3,
+   "deptId": "ah6w6ykt",
+   "slotId": "zagl19u1",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "lm0gxgvr",
+   "courseId": "kkcraqva",
+   "day": 2,
+   "deptId": "ah6w6ykt",
+   "slotId": "zx7ijlje",
+   "roomId": "r7y6214u"
+  },
+  {
+   "id": "llmmdk2p",
+   "courseId": "kkcraqva",
+   "day": 1,
+   "deptId": "ah6w6ykt",
+   "slotId": "z3bzabia",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "lkp25j13",
+   "courseId": "kkcraqva",
+   "day": 4,
+   "deptId": "ah6w6ykt",
+   "slotId": "z7upkogq",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "luyijzno",
+   "courseId": "ky4gw74x",
+   "day": 2,
+   "deptId": "ah6w6ykt",
+   "slotId": "ziyjpgs9",
+   "roomId": "r7y6214u"
+  },
+  {
+   "id": "ljr5e5gt",
+   "courseId": "ky4gw74x",
+   "day": 0,
+   "deptId": "ah6w6ykt",
+   "slotId": "zjb26iwe",
+   "roomId": "r7y6214u"
+  },
+  {
+   "id": "lfaozdv3",
+   "courseId": "ky4gw74x",
+   "day": 3,
+   "deptId": "ah6w6ykt",
+   "slotId": "zsi0w671",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "lpy8l8c6",
+   "courseId": "ky4gw74x",
+   "day": 4,
+   "deptId": "ah6w6ykt",
+   "slotId": "z1uhcvmh",
+   "roomId": "r7y6214u"
+  },
+  {
+   "id": "lnbu8slw",
+   "courseId": "k16rl5r9",
+   "day": 1,
+   "deptId": "ah6w6ykt",
+   "slotId": "znu6uopa",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "ll75v00d",
+   "courseId": "k16rl5r9",
+   "day": 0,
+   "deptId": "ah6w6ykt",
+   "slotId": "zi8s3n5j",
+   "roomId": "r7y6214u"
+  },
+  {
+   "id": "ltl3rcxd",
+   "courseId": "k16rl5r9",
+   "day": 1,
+   "deptId": "ah6w6ykt",
+   "slotId": "z1bz59v1",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "ljw7s8wk",
+   "courseId": "k16rl5r9",
+   "day": 0,
+   "deptId": "ah6w6ykt",
+   "slotId": "zpgatrx0",
+   "roomId": "r7y6214u"
+  },
+  {
+   "id": "ltajvkb0",
+   "courseId": "kxe4jl6a",
+   "day": 1,
+   "deptId": "a13sgayz",
+   "slotId": "z4v34j29",
+   "roomId": "r7y6214u"
+  },
+  {
+   "id": "l379qd9o",
+   "courseId": "kxe4jl6a",
+   "day": 2,
+   "deptId": "a13sgayz",
+   "slotId": "zrmxo5fl",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "lr2mt2pb",
+   "courseId": "kxe4jl6a",
+   "day": 4,
+   "deptId": "a13sgayz",
+   "slotId": "zpmkgj89",
+   "roomId": "r7y6214u"
+  },
+  {
+   "id": "lsap7co1",
+   "courseId": "kxe4jl6a",
+   "day": 0,
+   "deptId": "a13sgayz",
+   "slotId": "zojvwc1g",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "l78fquv4",
+   "courseId": "kxe4jl6a",
+   "day": 3,
+   "deptId": "a13sgayz",
+   "slotId": "zolv70dk",
+   "roomId": "rp3f75td"
+  },
+  {
+   "id": "luh4ajhf",
+   "courseId": "ku7qlsa9",
+   "day": 4,
+   "deptId": "a13sgayz",
+   "slotId": "zw4iuyik",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "lls7za46",
+   "courseId": "ku7qlsa9",
+   "day": 2,
+   "deptId": "a13sgayz",
+   "slotId": "ze9613ww",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "lhvjzu1t",
+   "courseId": "ku7qlsa9",
+   "day": 1,
+   "deptId": "a13sgayz",
+   "slotId": "zgmzdxyk",
+   "roomId": "r7y6214u"
+  },
+  {
+   "id": "l2o067bg",
+   "courseId": "ku7qlsa9",
+   "day": 0,
+   "deptId": "a13sgayz",
+   "slotId": "z1ijjdov",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "lqghk8d6",
+   "courseId": "ku7qlsa9",
+   "day": 3,
+   "deptId": "a13sgayz",
+   "slotId": "zwidc07y",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "luqtr7oq",
+   "courseId": "ktzdassr",
+   "day": 4,
+   "deptId": "ah6w6ykt",
+   "slotId": "z1uhcvmh",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "l53c1cj4",
+   "courseId": "ktzdassr",
+   "day": 2,
+   "deptId": "ah6w6ykt",
+   "slotId": "zjvdniic",
+   "roomId": "r7y6214u"
+  },
+  {
+   "id": "lypvogr4",
+   "courseId": "ktzdassr",
+   "day": 3,
+   "deptId": "ah6w6ykt",
+   "slotId": "zxv83t2d",
+   "roomId": "r70pcnoy"
+  },
+  {
+   "id": "l0jibbxn",
+   "courseId": "ktzdassr",
+   "day": 0,
+   "deptId": "ah6w6ykt",
+   "slotId": "zrao24dq",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "ltpq3e0p",
+   "courseId": "kptngwv8",
+   "day": 0,
+   "deptId": "ah6w6ykt",
+   "slotId": "zjy1yhp4",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "l77vjk7s",
+   "courseId": "kgdz891u",
+   "day": 4,
+   "deptId": "a13sgayz",
+   "slotId": "zumnjf9z",
+   "roomId": "r70pcnoy"
+  },
+  {
+   "id": "l7edyggp",
+   "courseId": "kgdz891u",
+   "day": 4,
+   "deptId": "a13sgayz",
+   "slotId": "zq9770hx",
+   "roomId": "r70pcnoy"
+  },
+  {
+   "id": "lgvtd3ud",
+   "courseId": "kgdz891u",
+   "day": 4,
+   "deptId": "a13sgayz",
+   "slotId": "z6h2g9jg",
+   "roomId": "r70pcnoy"
+  },
+  {
+   "id": "lqn69vj3",
+   "courseId": "kgdseyx6",
+   "day": 1,
+   "deptId": "a13sgayz",
+   "slotId": "z4v34j29",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "ldlcvvz2",
+   "courseId": "kgdseyx6",
+   "day": 3,
+   "deptId": "a13sgayz",
+   "slotId": "zk92za2p",
+   "roomId": "r7y6214u"
+  },
+  {
+   "id": "lrog64bu",
+   "courseId": "kgdseyx6",
+   "day": 4,
+   "deptId": "a13sgayz",
+   "slotId": "z0b4t9zw",
+   "roomId": "rrj5yv2i"
+  },
+  {
+   "id": "l23zkbql",
+   "courseId": "kqjuq4dx",
+   "day": 0,
+   "deptId": "ah6w6ykt",
+   "slotId": "zhutlq0z",
+   "roomId": "r70pcnoy"
+  },
+  {
+   "id": "l3fd193w",
+   "courseId": "kqjuq4dx",
+   "day": 1,
+   "deptId": "ah6w6ykt",
+   "slotId": "z6cbnk5v",
+   "roomId": "r70pcnoy"
+  },
+  {
+   "id": "l9x55ghx",
+   "courseId": "kqjuq4dx",
+   "day": 1,
+   "deptId": "ah6w6ykt",
+   "slotId": "z17cinr3",
+   "roomId": "r70pcnoy"
+  },
+  {
+   "id": "lds5xncm",
+   "courseId": "k3uyu29z",
+   "day": 0,
+   "deptId": "ah6w6ykt",
+   "slotId": "zpgatrx0",
+   "roomId": "rp3f75td"
+  },
+  {
+   "id": "lbdqqrck",
+   "courseId": "k3uyu29z",
+   "day": 4,
+   "deptId": "ah6w6ykt",
+   "slotId": "z1arnpah",
+   "roomId": "rp3f75td"
+  }
+ ],
+ "bands": [
+  {
+   "id": "siu9zxnx",
+   "name": "WPU 7/8",
+   "hours": 3,
+   "members": [
+    "kxs7na9q",
+    "kl1jzipx",
+    "kptngwv8"
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "id": "qbe4k7ri",
+   "scope": [
+    {
+     "kind": "subject",
+     "value": "Mathe"
+    }
+   ],
+   "type": "perDay",
+   "params": {
+    "op": "max",
+    "n": 1
+   },
+   "hard": false,
+   "weight": 8
+  },
+  {
+   "id": "qoh72yjg",
+   "scope": [
+    {
+     "kind": "subject",
+     "value": "Deutsch"
+    }
+   ],
+   "type": "window",
+   "params": {
+    "mode": "nie",
+    "days": [],
+    "unit": "stunde",
+    "from": "5",
+    "to": "99"
+   },
+   "hard": false,
+   "weight": 8
+  },
+  {
+   "id": "qr51demj",
+   "scope": [
+    {
+     "kind": "dept",
+     "value": "a13sgayz"
+    }
+   ],
+   "type": "classLoad",
+   "params": {
+    "max": 5,
+    "noGaps": true
+   },
+   "hard": true,
+   "weight": 10
+  }
+ ],
+ "subjects": [
+  {
+   "id": "f4m1e2j1",
+   "short": "M",
+   "name": "Mathe"
+  },
+  {
+   "id": "ffcs2zry",
+   "short": "D",
+   "name": "Deutsch"
+  },
+  {
+   "id": "fmmojggw",
+   "short": "E",
+   "name": "Englisch"
+  },
+  {
+   "id": "f1ygqanj",
+   "short": "SP",
+   "name": "Sport"
+  },
+  {
+   "id": "f88s5ph6",
+   "short": "BIO",
+   "name": "Biologie"
+  },
+  {
+   "id": "fnrr373l",
+   "short": "SU",
+   "name": "Sachunterricht"
+  },
+  {
+   "id": "fwcxg312",
+   "short": "MU",
+   "name": "Musik"
+  },
+  {
+   "id": "fldy5as7",
+   "short": "WPS",
+   "name": "WPU Spanisch"
+  },
+  {
+   "id": "f2mw24hq",
+   "short": "WPT",
+   "name": "WPU Technik"
+  },
+  {
+   "id": "f4ww99ok",
+   "short": "WPF",
+   "name": "WPU Französisch"
+  }
+ ],
+ "categories": [
+  {
+   "id": "g84rnsj0",
+   "name": "Klassenkonferenz"
+  },
+  {
+   "id": "gotevwu8",
+   "name": "Zeugniskonferenz"
+  },
+  {
+   "id": "g4kit8z5",
+   "name": "Fachkonferenz"
+  },
+  {
+   "id": "gsp9msxe",
+   "name": "Stufenkonferenz"
+  },
+  {
+   "id": "ggb70p9y",
+   "name": "Gesamtkonferenz"
+  },
+  {
+   "id": "gbs52maj",
+   "name": "Teilkonferenz"
+  },
+  {
+   "id": "g8o2sl78",
+   "name": "Schulkonferenz"
+  },
+  {
+   "id": "gqqgbf9u",
+   "name": "Dienstbesprechung"
+  },
+  {
+   "id": "ggu03l2f",
+   "name": "Teamsitzung"
+  },
+  {
+   "id": "gvcqq2cq",
+   "name": "Elternabend"
+  },
+  {
+   "id": "g9yd501q",
+   "name": "Elternsprechtag"
+  },
+  {
+   "id": "g5to3cjw",
+   "name": "Informationsabend"
+  },
+  {
+   "id": "gq8fslm5",
+   "name": "Ausflug"
+  },
+  {
+   "id": "gq3z8zhw",
+   "name": "Wandertag"
+  },
+  {
+   "id": "gk4d6tvj",
+   "name": "Exkursion"
+  },
+  {
+   "id": "gqzp3k06",
+   "name": "Klassenfahrt"
+  },
+  {
+   "id": "g6cjyeig",
+   "name": "Workshop"
+  },
+  {
+   "id": "gfl8gfhd",
+   "name": "Projekttag"
+  },
+  {
+   "id": "gjcuo6ic",
+   "name": "Fortbildung"
+  },
+  {
+   "id": "gebls8im",
+   "name": "AG"
+  },
+  {
+   "id": "gqaayeyl",
+   "name": "Förderunterricht"
+  },
+  {
+   "id": "g4ynhm8q",
+   "name": "Prüfung"
+  },
+  {
+   "id": "gb4wuonj",
+   "name": "Klausur / Nachschreibtermin"
+  },
+  {
+   "id": "gjczdyby",
+   "name": "Aufsicht"
+  },
+  {
+   "id": "gho3tyrb",
+   "name": "Schulfest"
+  },
+  {
+   "id": "g8a12bx5",
+   "name": "Sportfest"
+  },
+  {
+   "id": "gzqjw8rv",
+   "name": "Tag der offenen Tür"
+  },
+  {
+   "id": "g8gb0ha8",
+   "name": "Sonstiges"
+  }
+ ],
+ "events": [
+  {
+   "id": "e0appq1e",
+   "categoryId": "g84rnsj0",
+   "title": "7a",
+   "day": 2,
+   "from": "14:35",
+   "to": "15:05",
+   "teacherIds": [
+    "tv06g6rb",
+    "taz12oj2"
+   ],
+   "classIds": [],
+   "roomId": "rrj5yv2i"
+  }
+ ]
+}

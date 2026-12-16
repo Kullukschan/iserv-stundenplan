@@ -1,0 +1,26 @@
+[Unit]
+Description=Klassenbuch-Vermittler (startet beim Hochfahren, ohne Anmeldung)
+Wants=network-online.target
+After=network-online.target time-sync.target
+
+[Service]
+Type=simple
+User=klassenbuch
+Group=klassenbuch
+WorkingDirectory=/opt/klassenbuch-vermittler
+Environment=VERMITTLER_INI=/opt/klassenbuch-vermittler/vermittler.ini
+ExecStart=/usr/bin/python3 /opt/klassenbuch-vermittler/klassenbuch_vermittler.py
+Restart=always
+RestartSec=10
+# Beim Herunterfahren: letzter Abgleich, dafür bis zu 90 Sekunden Zeit
+KillSignal=SIGTERM
+TimeoutStopSec=90
+# Port 443 o. ä. ohne root erlauben
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+NoNewPrivileges=false
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
