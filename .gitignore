@@ -14,3 +14,7 @@ vermittler/Klassenbuch-oeffnen.html
 vermittler/*.crt
 vermittler/*.key
 __pycache__/
+vermittler/geraete/
+vermittler/geraete-ca.key
+vermittler/ereignisse.json
+vermittler/rollen-vertrauen.json
