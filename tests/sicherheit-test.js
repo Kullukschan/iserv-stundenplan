@@ -118,9 +118,13 @@ const FAKE_FS = fs.readFileSync(path.resolve(__dirname, "unterricht-test.js"), "
   await m.waitForTimeout(500);
   await sync(m);
   const mf = JSON.parse(files["klassenbuch/MÜL.json"].text);
-  const gk = Object.keys(mf.grades)[0];
-  check(gk && mf.grades[gk].sealed.keys["MÜL"] && mf.grades[gk].sealed.keys["SCH"] && !mf.grades[gk].sealed.keys["KRA"], "Noten nicht für MÜL und Admin verschlüsselt");
-  check(!JSON.stringify(mf.grades).includes("Referat"), "Noten liegen im Klartext in der Datei");
+  // Zwischennoten nur auf dem Dienstgerät (§ 10 Abs. 4 SchulDatenV Berlin): nicht im gemeinsamen Ordner
+  check(!Object.keys(mf.grades || {}).length && !Object.keys(mf.grants || {}).length, "Noten liegen im gemeinsamen Ordner");
+  check(!Object.values(files).some(f => /"grades":\{"/.test(f.text)), "Noten in einer Datei im Ordner (auch Sicherungen)");
+  const localGrades = await m.evaluate(() => JSON.parse(localStorage.getItem("unterricht-doku-v1")).grades);
+  const gk = Object.keys(localGrades)[0];
+  check(gk && localGrades[gk].sealed.keys["MÜL"] && !localGrades[gk].sealed.keys["KRA"], "Noten auf dem Gerät nicht verschlüsselt gespeichert");
+  check(!JSON.stringify(localGrades).includes("Referat"), "Noten liegen im Klartext im Browser");
   check(mf.sig, "MÜL-Datei nicht unterschrieben");
   // Notenübersicht bei MÜL
   await m.click("[data-tab=grades]");
@@ -155,15 +159,9 @@ const FAKE_FS = fs.readFileSync(path.resolve(__dirname, "unterricht-test.js"), "
   // KRA kann die Noten von MÜL nicht lesen
   await sync(k); await k.click("[data-tab=grades]");
   check(!(await k.textContent("#gradesWrap")).includes("Referat"), "KRA sieht Noten von MÜL");
-  // Admin gibt die Noten von MÜL für KRA frei
+  // Keine digitale Freigabe über den Ordner mehr; die Administration sieht den Hinweis auf den Dienstweg
   await sync(a); await a.click("[data-tab=me]"); await a.click("[data-tab=data]");
-  await a.click("[data-act=grantNew]");
-  await a.selectOption("#grTo", "KRA");
-  await a.click("#dlg [data-gr=ok]");
-  await sync(a); await sync(k);
-  await k.click("[data-tab=me]"); await k.click("[data-tab=grades]");
-  const opts = await k.$$eval("#gSel option", o => o.map(x => x.textContent));
-  check(opts.some(o => o.includes("von MÜL")), "Freigabe kommt bei KRA nicht an: " + opts);
+  check(!(await a.$("[data-act=grantNew]")) && (await a.textContent("#keysWrap")).includes("Dienstgerät der Lehrkraft"), "Notenfreigabe über den Ordner noch möglich");
 
   // SCH dokumentiert eine Stunde mit fehlendem Kind; KRA (Klassenleitung) entschuldigt
   await a.click("[data-tab=me]");
@@ -225,6 +223,15 @@ const FAKE_FS = fs.readFileSync(path.resolve(__dirname, "unterricht-test.js"), "
   // Vertretungsplanung gibt es im Klassenbuch nicht (sie liegt in der Stundenplanung)
   check(await k.locator("[data-tab=vp]").count() === 0, "Klassenbuch hat noch einen Reiter Vertretung");
   check(!errors.length, "Fehler im Browser: " + errors.join(" | "));
+  // Löschfristen (§ 16 SchulDatenV Berlin): Klassenbuch 2 Jahre nach Schuljahresende, Begründungen bis Ende des Folgejahres
+  await m.addInitScript(() => { if (sessionStorage.getItem("inj")) return; sessionStorage.setItem("inj", "1"); const d = JSON.parse(localStorage.getItem("unterricht-doku-v1"));
+    d.docs["2023-05-05|x|08:00"] = { date: "2023-05-05", courseId: "x", topic: "abgelaufen", by: "MÜL", savedAt: 1 };
+    d.docs["2025-05-05|x|08:00"] = { date: "2025-05-05", courseId: "x", topic: "noch aufbewahren", by: "MÜL", savedAt: 1 };
+    d.sick["MÜL|s|2025-03-01|1"] = { sid: "s", from: "2025-03-01", to: "2025-03-02", note: "Grippe", by: "MÜL", savedAt: 1 };
+    localStorage.setItem("unterricht-doku-v1", JSON.stringify(d)); });
+  await m.reload(); await m.waitForTimeout(500);
+  const left = await m.evaluate(() => localStorage.getItem("unterricht-doku-v1"));
+  check(!left.includes("abgelaufen") && left.includes("noch aufbewahren") && !left.includes("Grippe"), "Löschfristen im Browser nicht angewandt");
   console.log("OK – alle Sicherheits-Prüfungen bestanden");
   await browser.close();
 })().catch(e => { console.error("FEHLER:", e.message); process.exit(1); });

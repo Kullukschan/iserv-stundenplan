@@ -40,7 +40,7 @@ Aufruf:
 Einstellungen: vermittler.ini im selben Ordner (Vorlage: vermittler-vorlage.ini).
 """
 import base64, configparser, datetime, hashlib, hmac, http.server, json, os, platform, re, secrets, socket, ssl, subprocess, sys
-import threading, time, urllib.error, urllib.parse, urllib.request, zipfile
+import ipaddress, struct, threading, time, urllib.error, urllib.parse, urllib.request, zipfile
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -54,7 +54,8 @@ KUERZEL = re.compile(r"^[\wÄÖÜäöüß-]{1,20}$")
 INTERN = "klassenbuch/_vermittler"          # Zugänge, Wartungsplan, Status beider PCs (für Lehrkräfte unsichtbar)
 ERLAUBTE_ORDNER = {"", "klassenbuch", "klassenbuch/schluessel", "klassenbuch/sicherung"}
 SPIEGEL_ORDNER = ["", "klassenbuch", "klassenbuch/schluessel", "klassenbuch/sicherung", INTERN]
-ABSTAND_MIN = 45  # Mindestabstand zwischen Neustarts von Haupt- und Reserve-PC
+ABSTAND_MIN = 45
+NETZE_STANDARD = "127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, ::1/128, fc00::/7, fe80::/10"  # Mindestabstand zwischen Neustarts von Haupt- und Reserve-PC
 
 
 LOG_LOCK = threading.Lock()
@@ -148,6 +149,12 @@ class Ordner:
     def ordner_anlegen(self, rel):
         self._p(rel).mkdir(parents=True, exist_ok=True)
 
+    def loeschen(self, rel):
+        try:
+            self._p(rel).unlink()
+        except FileNotFoundError:
+            pass
+
 
 class WebDAV:
     """Einfacher WebDAV-Zugriff (PROPFIND, GET, PUT, MKCOL) mit Benutzername und Passwort."""
@@ -234,6 +241,11 @@ class WebDAV:
         except IOError:
             pass
         raise IOError(f"WebDAV MKCOL {rel}: {st}")
+
+    def loeschen(self, rel):
+        st, _, _ = self._req("DELETE", rel)
+        if st not in (200, 204, 404):
+            raise IOError(f"WebDAV DELETE {rel}: {st}")
 
 
 def speicher_aus(c, abschnitt):
@@ -340,6 +352,18 @@ class Bestand:
         except Exception as e:
             log("Ordner bei IServ nicht angelegt:", rel, e)
 
+    def loeschen(self, rel):
+        """Nur für den Löschlauf des Vermittlers (Fristen), nie auf Wunsch einer Lehrkraft."""
+        with self.lock:
+            self.entfernt.loeschen(rel)
+            try:
+                self._lokal(rel).unlink()
+            except FileNotFoundError:
+                pass
+            self.stand.pop(rel, None)
+            self.ausstehend.pop(rel, None)
+            self._merken()
+
     def nachreichen(self):
         with self.lock:
             for rel in list(self.ausstehend):
@@ -365,6 +389,15 @@ class Bestand:
                 eintraege = self.entfernt.liste(ordner)
                 if eintraege is None:
                     continue
+                # Dateien, die es bei IServ nicht mehr gibt (Löschlauf des anderen PCs), auch hier entfernen
+                da = {f"{ordner}/{e['name']}".strip("/") for e in eintraege}
+                lok = self._lokal(ordner)
+                if lok.is_dir():
+                    for f in lok.iterdir():
+                        rel_f = f"{ordner}/{f.name}".strip("/")
+                        if f.is_file() and f.name.endswith(".json") and rel_f not in da and rel_f not in self.ausstehend and rel_f in self.stand:
+                            f.unlink()
+                            self.stand.pop(rel_f, None)
                 for e in eintraege:
                     if e["kind"] != "file" or not e["name"].endswith(".json"):
                         continue
@@ -427,18 +460,393 @@ def pw_ok(eintrag, pw):
     return hmac.compare_digest(h, eintrag["hash"])
 
 
-class Konten:
-    """Ein Zugang pro Datei (_vermittler/zugaenge/KÜRZEL.json), damit sich beide PCs nichts überschreiben."""
-    ORDNER = INTERN + "/zugaenge"
+# ---------------------------------------------------------------- Prüfung von Unterschriften (ECDSA P-256, wie WebCrypto)
+# Nur Prüfen mit öffentlichen Schlüsseln, daher reicht eine einfache, gut lesbare Umsetzung ohne Zusatzpakete.
+_EC_P = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff
+_EC_A = _EC_P - 3
+_EC_B = 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b
+_EC_N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
+_EC_G = (0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296,
+         0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5)
 
-    def __init__(self, bestand, tage):
+
+def _ec_add(p1, p2):
+    if p1 is None:
+        return p2
+    if p2 is None:
+        return p1
+    if p1[0] == p2[0] and (p1[1] + p2[1]) % _EC_P == 0:
+        return None
+    if p1 == p2:
+        m = (3 * p1[0] * p1[0] + _EC_A) * pow(2 * p1[1], -1, _EC_P) % _EC_P
+    else:
+        m = (p2[1] - p1[1]) * pow(p2[0] - p1[0], -1, _EC_P) % _EC_P
+    x = (m * m - p1[0] - p2[0]) % _EC_P
+    return x, (m * (p1[0] - x) - p1[1]) % _EC_P
+
+
+def _ec_mul(k, p):
+    r = None
+    while k:
+        if k & 1:
+            r = _ec_add(r, p)
+        p = _ec_add(p, p)
+        k >>= 1
+    return r
+
+
+def _b64u(s):
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+def ecdsa_pruefen(jwk, nachricht, sig_b64):
+    """True, wenn sig_b64 (r||s, 64 Byte, Base64) eine gültige ECDSA-P-256/SHA-256-Unterschrift über nachricht ist."""
+    try:
+        q = (int.from_bytes(_b64u(jwk["x"]), "big"), int.from_bytes(_b64u(jwk["y"]), "big"))
+        if (q[1] * q[1] - (q[0] ** 3 + _EC_A * q[0] + _EC_B)) % _EC_P:
+            return False
+        sig = base64.b64decode(sig_b64)
+        if len(sig) != 64:
+            return False
+        r, s = int.from_bytes(sig[:32], "big"), int.from_bytes(sig[32:], "big")
+        if not (0 < r < _EC_N and 0 < s < _EC_N):
+            return False
+        e = int.from_bytes(hashlib.sha256(nachricht if isinstance(nachricht, bytes) else nachricht.encode()).digest(), "big")
+        w = pow(s, -1, _EC_N)
+        x = _ec_add(_ec_mul(e * w % _EC_N, _EC_G), _ec_mul(r * w % _EC_N, q))
+        return x is not None and x[0] % _EC_N == r
+    except Exception:
+        return False
+
+
+def text_unterschrift(text):
+    """Die App schreibt JSON.stringify({..., sig}) mit sig als letztem Feld. Gibt (unterschriebener Text, sig) zurück."""
+    m = re.match(r'^(\{.*),"sig":"([A-Za-z0-9+/=]+)"\}$', text, re.S)
+    return (m.group(1) + "}", m.group(2)) if m else (None, None)
+
+
+# ---------------------------------------------------------------- Rollenliste (von einem Admin unterschrieben)
+class Rollen:
+    """Prüft rollen.json wie die App: unterschrieben von einem Admin, den dieser PC schon kennt
+    (beim allerersten Mal von einem Admin der Liste selbst). Liefert die geprüfte Liste oder None."""
+    REL = "klassenbuch/rollen.json"
+
+    def __init__(self, bestand):
         self.b = bestand
+        self.datei = BASIS / "rollen-vertrauen.json"
+        self.vertrauen = json_laden(self.datei, None)
+        self.cache = (None, None)
+        self.lock = threading.Lock()
+
+    def pruefen(self, daten, merken=True):
+        try:
+            f = json.loads(daten)
+            p = json.loads(f["payload"])
+        except Exception:
+            return None, "Rollenliste beschädigt"
+        v = self.vertrauen
+        signer = (v or {}).get("admins", {}).get(p.get("by")) if v else (p.get("people", {}).get(p.get("by"), {}).get("signPub") if "admin" in (p.get("people", {}).get(p.get("by"), {}).get("roles") or []) else None)
+        if not signer:
+            return None, f"Rollenliste ist von {p.get('by') or '?'} unterschrieben, der hier nicht als Admin bekannt ist"
+        if not ecdsa_pruefen(signer, f["payload"], f.get("sig", "")):
+            return None, "Unterschrift der Rollenliste ist ungültig"
+        if v and (p.get("savedAt") or 0) < (v.get("savedAt") or 0):
+            return None, "Rollenliste ist älter als die bekannte"
+        if merken:
+            self.vertrauen = {"admins": {k: x.get("signPub") for k, x in p.get("people", {}).items() if "admin" in (x.get("roles") or [])},
+                              "savedAt": p.get("savedAt") or 0, "seit": (v or {}).get("seit") or jetzt_ms()}
+            json_speichern(self.datei, self.vertrauen)
+        return p, None
+
+    def aktuell(self):
+        r = self.b.lesen(self.REL)
+        if r is None:
+            return None
+        h = hashlib.sha256(r[0]).hexdigest()
+        with self.lock:
+            if self.cache[0] == h:
+                return self.cache[1]
+            p, msg = self.pruefen(r[0])
+            if msg:
+                log("Rollenliste nicht übernommen:", msg)
+                # die zuletzt geprüfte Liste gilt weiter
+                p = self.cache[1]
+            self.cache = (h, p)
+            return p
+
+    def person(self, k):
+        p = self.aktuell()
+        return (p or {}).get("people", {}).get(k)
+
+    def hat(self, k, rolle):
+        return rolle in ((self.person(k) or {}).get("roles") or [])
+
+    def regeln(self):
+        """Lösch- und Ablageregeln. Ohne Angabe gelten die Berliner Vorgaben (Schuldatenverordnung 2023)."""
+        r = dict(REGELN_STANDARD)
+        r.update(((self.aktuell() or {}).get("regeln") or {}))
+        r["noten"] = "lokal"  # § 10 Abs. 4: Zwischennoten digital nur lokal auf dem Dienstgerät; nicht abschaltbar
+        return r
+
+
+REGELN_STANDARD = {
+    "noten": "lokal",            # Zwischennoten nur auf dem Dienstgerät (§ 10 Abs. 4 SchulDatenV Berlin)
+    "klassenbuchJahre": 2,       # Klassenbuch: 2 Jahre nach Ablauf des Schuljahres (§ 16 Abs. 3)
+    "begruendungenJahre": 1,     # Begründungen für Fehlzeiten: bis Ende des folgenden Schuljahres (§ 16 Abs. 8)
+    "notenJahre": 1,             # Zwischennoten: bis Ende des folgenden Schuljahres (§ 16 Abs. 1, Erforderlichkeit)
+    "sicherungTage": 30,         # Tagessicherungen und ZIP-Sicherungen
+    "protokollTage": 30,         # Protokolle der Vermittler-PCs
+}
+
+
+def schuljahr_start(d=None):
+    d = d or datetime.date.today()
+    return d.year if d.month >= 8 else d.year - 1
+
+
+def frist_datum(jahre, heute=None):
+    """Einträge vor diesem Datum sind abgelaufen: Frist beginnt mit Ablauf des Schuljahres (31.7.)."""
+    return f"{schuljahr_start(heute) - jahre:04d}-08-01"
+
+
+# ---------------------------------------------------------------- Zugriff nur auf eigene Schüler:innen (§ 8 Abs. 7)
+class Zugriff:
+    """Bestimmt, welche Einträge eine Person sehen darf: Kurse, die sie unterrichtet, Klassen, die sie leitet,
+    Stunden, die sie vertritt. Schulleitung sieht alles. Verwaltung sieht Krankmeldungen."""
+
+    def __init__(self, bestand, rollen):
+        self.b, self.rollen = bestand, rollen
+        self.cache = {"zeit": 0, "plan": None, "vert": {}}
+        self.pruef_cache = {}
+        self.lock = threading.Lock()
+
+    def _dateien_wurzel(self):
+        namen = {}
+        for e in (self.b.liste("") or []):
+            if e["kind"] == "file" and PLAN_DATEI.match(e["name"]):
+                namen[e["name"]] = ("spiegel", e["mtime"])
+        for e in self.b.plan_liste():
+            if e["name"] not in namen or namen[e["name"]][1] < e["mtime"]:
+                namen[e["name"]] = ("plan", e["mtime"])
+        return namen
+
+    def _lesen(self, name, quelle):
+        r = self.b.plan_lesen(name) if quelle == "plan" else self.b.lesen(name)
+        return json.loads(r[0]) if r else None
+
+    def kontext(self):
+        with self.lock:
+            if time.time() - self.cache["zeit"] < 60:
+                return self.cache
+            plan, vert = None, {}
+            try:
+                namen = self._dateien_wurzel()
+                plaene = sorted(((m, n, q) for n, (q, m) in namen.items() if n.lower().startswith("stundenplan-daten")), reverse=True)
+                if plaene:
+                    plan = self._lesen(plaene[0][1], plaene[0][2])
+                neueste = {}
+                for n, (q, m) in namen.items():
+                    mt = re.match(r"^vertretung-(\d{4}-\d{2}-\d{2})", n, re.I)
+                    if not mt:
+                        continue
+                    d = self._lesen(n, q)
+                    if not d or d.get("app") != "vertretung":
+                        continue
+                    if mt.group(1) not in neueste or (d.get("createdAt") or 0) > (neueste[mt.group(1)].get("createdAt") or 0):
+                        neueste[mt.group(1)] = d
+                for datum, d in neueste.items():
+                    for e in d.get("entries") or []:
+                        if e.get("sub"):
+                            vert.setdefault(e["sub"], set()).add(f"{datum}|{e.get('courseId')}|{e.get('from')}")
+            except Exception as e:
+                log("Plan für die Zugriffsprüfung nicht lesbar:", e)
+            self.cache = {"zeit": time.time(), "plan": plan, "vert": vert}
+            return self.cache
+
+    def rechte(self, k):
+        kx = self.kontext()
+        plan = kx["plan"] or {}
+        person = self.rollen.person(k) or {}
+        rollen = set(person.get("roles") or [])
+        tids = {t["id"] for t in plan.get("teachers", []) if t.get("short") == k}
+        kl = set(person.get("classes") or []) if "kl" in rollen else set()
+        kurse = set()
+        for c in plan.get("courses", []):
+            lehr = {c.get("teacherId")} | set(c.get("teacherIds") or [])
+            if lehr & tids or set(c.get("classIds") or []) & kl:
+                kurse.add(c["id"])
+        klassen = set(kl)
+        for c in plan.get("courses", []):
+            if c["id"] in kurse:
+                klassen |= set(c.get("classIds") or [])
+        schueler = {s["id"]: s.get("classId") for s in plan.get("students", [])}
+        return {"alles": "sl" in rollen, "krank": "sl" in rollen or "verw" in rollen, "admin": "admin" in rollen,
+                "kurse": kurse, "klassen": klassen, "vert": kx["vert"].get(k, set()), "schueler": schueler}
+
+    def geprueft(self, owner, text):
+        """Unterschrift der Originaldatei prüfen (Ergebnis wird je Inhalt gemerkt)."""
+        h = hashlib.sha256(text.encode()).hexdigest()
+        if h in self.pruef_cache:
+            return self.pruef_cache[h]
+        if self.rollen.aktuell() is None:
+            ok = None
+        else:
+            p = self.rollen.person(owner)
+            msg, sig = text_unterschrift(text)
+            ok = bool(p and p.get("signPub") and msg and ecdsa_pruefen(p["signPub"], msg, sig))
+            if not ok and '"bereinigt":{"am"' in text.replace(" ", ""):
+                ok = "bereinigt"  # vom Löschlauf gekürzt: Unterschrift entfällt, Inhalt stammt aus der geprüften Datei
+        if len(self.pruef_cache) > 2000:
+            self.pruef_cache.clear()
+        self.pruef_cache[h] = ok
+        return ok
+
+    def filtern(self, leser, daten):
+        """Datei einer anderen Person für leser zuschneiden. Abgelaufene Einträge fallen immer weg."""
+        text = daten.decode("utf-8")
+        obj = json.loads(text)
+        owner = obj.get("owner")
+        r = self.rechte(leser)
+        regeln = self.rollen.regeln()
+        grenze_kb = frist_datum(regeln["klassenbuchJahre"])
+        kurse, vert, klassen, schueler = r["kurse"], r["vert"], r["klassen"], r["schueler"]
+
+        def kurs_ok(cid, key=None):
+            return r["alles"] or cid in kurse or (key is not None and key in vert)
+
+        out = {k: obj.get(k) for k in ("app", "version", "owner", "ownerName", "savedAt") if k in obj}
+        docs = {}
+        for key, d in (obj.get("docs") or {}).items():
+            if (d.get("date") or key[:10]) < grenze_kb:
+                continue
+            if d.get("by") == leser or kurs_ok(d.get("courseId") or key.split("|")[1] if "|" in key else "", key):
+                docs[key] = d
+        out["docs"] = docs
+        out["members"] = {cid: v for cid, v in (obj.get("members") or {}).items() if kurs_ok(cid)}
+        out["res"] = {k: v for k, v in (obj.get("res") or {}).items() if r["alles"] or any(c in kurse for c in (v.get("courses") or []))}
+        over = {}
+        for k, v in (obj.get("over") or {}).items():
+            dk = v.get("docKey") or ""
+            teile = dk.split("|")
+            if dk[:10] >= grenze_kb and len(teile) > 1 and kurs_ok(teile[1], dk):
+                over[k] = v
+        out["over"] = over
+        out["sick"] = {k: v for k, v in (obj.get("sick") or {}).items()
+                       if (v.get("to") or v.get("from") or "") >= grenze_kb and (r["krank"] or schueler.get(v.get("sid")) in klassen)}
+        out["grades"] = {}   # Zwischennoten verlassen das Dienstgerät nicht (§ 10 Abs. 4)
+        out["grants"] = {}
+        out["log"] = {k: v for k, v in (obj.get("log") or {}).items() if leser in (v.get("owner"), v.get("by"))}
+        out["gefiltert"] = {"fuer": leser, "geprueft": self.geprueft(owner, text), "am": jetzt_ms()}
+        return json.dumps(out, ensure_ascii=False).encode()
+
+
+# ---------------------------------------------------------------- Zweiter Faktor (TOTP, RFC 6238) und Verschlüsselung der Geheimnisse
+B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+
+
+def totp(geheimnis_b32, schritt):
+    key = base64.b32decode(geheimnis_b32 + "=" * (-len(geheimnis_b32) % 8))
+    h = hmac.new(key, struct.pack(">Q", schritt), hashlib.sha1).digest()
+    o = h[-1] & 0x0F
+    return "%06d" % ((struct.unpack(">I", h[o:o + 4])[0] & 0x7FFFFFFF) % 1000000)
+
+
+def totp_pruefen(geheimnis_b32, code, letzter=0, t=None):
+    """Gibt den benutzten Zeitschritt zurück (für den Schutz gegen Wiederverwendung) oder None."""
+    code = re.sub(r"\D", "", str(code or ""))
+    if len(code) != 6:
+        return None
+    jetzt = int((t or time.time()) // 30)
+    for s in (jetzt - 1, jetzt, jetzt + 1):
+        if s > letzter and hmac.compare_digest(totp(geheimnis_b32, s), code):
+            return s
+    return None
+
+
+class Tresor:
+    """Verschlüsselt kleine Geheimnisse (TOTP-Schlüssel) mit dem geheimschluessel aus vermittler.ini.
+    HMAC-SHA256 als Schlüsselstrom (CTR) plus HMAC zur Prüfung, nur Standardbibliothek."""
+
+    def __init__(self, schluessel):
+        roh = schluessel.strip().encode()
+        if len(roh) < 32:
+            raise ValueError("geheimschluessel fehlt oder ist zu kurz")
+        self.k_enc = hmac.new(roh, b"verschluesseln", hashlib.sha256).digest()
+        self.k_mac = hmac.new(roh, b"pruefen", hashlib.sha256).digest()
+
+    def _strom(self, nonce, n):
+        out = b""
+        i = 0
+        while len(out) < n:
+            out += hmac.new(self.k_enc, nonce + struct.pack(">I", i), hashlib.sha256).digest()
+            i += 1
+        return out[:n]
+
+    def zu(self, text):
+        nonce = secrets.token_bytes(16)
+        d = text.encode()
+        ct = bytes(a ^ b for a, b in zip(d, self._strom(nonce, len(d))))
+        tag = hmac.new(self.k_mac, nonce + ct, hashlib.sha256).digest()
+        return base64.b64encode(nonce + ct + tag).decode()
+
+    def auf(self, blob):
+        raw = base64.b64decode(blob)
+        nonce, ct, tag = raw[:16], raw[16:-32], raw[-32:]
+        if not hmac.compare_digest(tag, hmac.new(self.k_mac, nonce + ct, hashlib.sha256).digest()):
+            raise ValueError("Geheimnis beschädigt oder falscher geheimschluessel")
+        return bytes(a ^ b for a, b in zip(ct, self._strom(nonce, len(ct)))).decode()
+
+
+EINLADUNG_ZEICHEN = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def einladung_neu():
+    roh = "".join(secrets.choice(EINLADUNG_ZEICHEN) for _ in range(16))
+    return "-".join(roh[i:i + 4] for i in range(0, 16, 4))
+
+
+def einladung_norm(code):
+    return re.sub(r"[^A-Z0-9]", "", str(code or "").upper())
+
+
+# ---------------------------------------------------------------- Sicherheitsereignisse (für die Administration sichtbar)
+class Ereignisse:
+    def __init__(self, tage=30):
+        self.datei = BASIS / "ereignisse.json"
+        self.liste = json_laden(self.datei, [])
+        self.tage = tage
+        self.lock = threading.Lock()
+
+    def neu(self, art, text, k=None, ip=None):
+        with self.lock:
+            grenze = jetzt_ms() - self.tage * 86400000
+            self.liste = [e for e in self.liste if e["zeit"] > grenze][-499:]
+            self.liste.append({"zeit": jetzt_ms(), "art": art, "text": text, "kuerzel": k, "ip": ip})
+            json_speichern(self.datei, self.liste)
+        log("Sicherheit:", text)
+
+    def aktuelle(self, n=100):
+        grenze = jetzt_ms() - self.tage * 86400000
+        return [e for e in self.liste if e["zeit"] > grenze][-n:][::-1]
+
+
+class Konten:
+    """Ein Zugang pro Datei (_vermittler/zugaenge/KÜRZEL.json), damit sich beide PCs nichts überschreiben.
+    Anmeldung immer mit Passwort UND Code aus einer Authenticator-App (TOTP). Neue Zugänge nur mit
+    persönlichem Einladungscode, der für genau ein Kürzel gilt, einmal benutzbar ist und nach 7 Tagen verfällt."""
+    ORDNER = INTERN + "/zugaenge"
+    EINLADUNGEN = INTERN + "/einladungen"
+
+    def __init__(self, bestand, tresor, ereignisse, name="Klassenbuch", stunden=10, leerlauf=30):
+        self.b, self.tresor, self.ereignisse, self.name = bestand, tresor, ereignisse, name
         self.lock = threading.Lock()
         self.sitzungen_datei = BASIS / "sitzungen.json"
         self.sitzungen = json_laden(self.sitzungen_datei, {})
-        self.tage = tage
-        self.fehl = {}
-        self.cache = {}  # k → (zeit, zugang) für schnelle Prüfung der Sitzungen
+        self.stunden, self.leerlauf = stunden, leerlauf
+        self.fehl = {}       # Schlüssel (Kürzel oder IP) → (Anzahl, gesperrt bis)
+        self.vorgaenge = {}  # laufende Anmeldungen zwischen Passwort und zweitem Faktor
+        self.cache = {}
+        self.zuletzt_gespeichert = 0
 
     def _rel(self, k):
         return f"{self.ORDNER}/{k}.json"
@@ -468,70 +876,182 @@ class Konten:
         self.b.schreiben(self._rel(k), json.dumps(z, ensure_ascii=False, indent=1).encode())
         self.cache[k] = (time.time(), None if z.get("geloescht") else z)
 
-    def _sitzungen_speichern(self):
-        self.sitzungen = {k: v for k, v in self.sitzungen.items() if v["bis"] > time.time()}
+    def _sitzungen_speichern(self, sofort=True):
+        if not sofort and time.time() - self.zuletzt_gespeichert < 300:
+            return
+        jetzt = time.time()
+        self.sitzungen = {t: v for t, v in self.sitzungen.items() if v["bis"] > jetzt and jetzt - v.get("zuletzt", jetzt) <= self.leerlauf * 60}
         json_speichern(self.sitzungen_datei, self.sitzungen)
+        self.zuletzt_gespeichert = jetzt
 
-    def gesperrt(self, schl):
-        return self.fehl.get(schl, (0, 0))[1] > time.time()
+    # ---- Sperre bei Fehlversuchen: ab dem 5. Fehlversuch 1, 2, 4, … bis 60 Minuten
+    def gesperrt(self, *schl):
+        return max((self.fehl.get(s, (0, 0))[1] for s in schl), default=0) > time.time()
 
-    def fehler(self, schl):
-        n = self.fehl.get(schl, (0, 0))[0] + 1
-        self.fehl[schl] = (n, time.time() + (60 if n >= 5 else 0))
+    def fehler(self, k, ip, grund):
+        for s in (f"k:{k}", f"ip:{ip}"):
+            n = self.fehl.get(s, (0, 0))[0] + 1
+            bis = time.time() + min(60, 2 ** (n - 5)) * 60 if n >= 5 else 0
+            self.fehl[s] = (n, bis)
+            if n >= 5:
+                self.ereignisse.neu("sperre", f"{s[2:]} nach {n} Fehlversuchen für {min(60, 2 ** (n - 5))} Minuten gesperrt ({grund})", k, ip)
+        log("Anmeldung abgelehnt:", k, ip, grund)
 
-    def anmelden(self, k, pw, code, einladung):
+    def erfolg(self, k, ip):
+        self.fehl.pop(f"k:{k}", None)
+        self.fehl.pop(f"ip:{ip}", None)
+
+    # ---- Einladungen
+    def einladung_erstellen(self, k, von):
+        code = einladung_neu()
+        self.b.schreiben(f"{self.EINLADUNGEN}/{k}.json", json.dumps({
+            "hash": hashlib.sha256(einladung_norm(code).encode()).hexdigest(), "bis": jetzt_ms() + 7 * 86400000,
+            "von": von, "erstellt": jetzt_ms()}).encode())
+        self.ereignisse.neu("einladung", f"Einladungscode für {k} erstellt von {von}", k)
+        return code
+
+    def _einladung_ok(self, k, code):
+        r = self.b.frisch(f"{self.EINLADUNGEN}/{k}.json")
+        try:
+            e = json.loads(r[0]) if r else None
+        except Exception:
+            e = None
+        if not e or e.get("benutzt") or e.get("bis", 0) < jetzt_ms():
+            return False
+        return hmac.compare_digest(e["hash"], hashlib.sha256(einladung_norm(code).encode()).hexdigest())
+
+    def _einladung_verbrauchen(self, k):
+        rel = f"{self.EINLADUNGEN}/{k}.json"
+        r = self.b.lesen(rel)
+        e = json.loads(r[0]) if r else {}
+        e["benutzt"] = jetzt_ms()
+        self.b.schreiben(rel, json.dumps(e).encode())
+
+    # ---- Anmeldung, Schritt 1: Passwort (bzw. Einladung beim ersten Mal)
+    def anmelden(self, k, pw, code, ip):
         with self.lock:
+            self.vorgaenge = {t: v for t, v in self.vorgaenge.items() if v["bis"] > time.time()}
             zk = self.zugang(k)
             if not zk:
-                if not einladung or not code or not hmac.compare_digest(code, einladung):
-                    return None, "Erstanmeldung: bitte den Einladungscode der Schule eingeben."
-                if len(pw) < 8:
-                    return None, "Das Passwort muss mindestens 8 Zeichen haben."
+                if not code:
+                    return {"fehler": "Erstanmeldung: bitte den persönlichen Einladungscode eingeben.", "status": 401}
+                if not self._einladung_ok(k, code):
+                    return {"fehler": "Einladungscode ungültig, abgelaufen oder für ein anderes Kürzel.", "status": 401, "zaehlt": True}
+                if len(pw) < 10:
+                    return {"fehler": "Das Passwort muss mindestens 10 Zeichen haben.", "status": 400}
                 salt, h = pw_hash(pw)
-                self._speichern(k, {"salt": salt, "hash": h, "seit": datetime.datetime.now().isoformat(timespec="seconds")})
-                log("Neuer Zugang:", k)
+                art, neu = "neu", {"salt": salt, "hash": h}
             elif not pw_ok(zk, pw):
-                return None, "Kürzel oder Passwort falsch."
-            token = secrets.token_urlsafe(32)
-            self.sitzungen[hashlib.sha256(token.encode()).hexdigest()] = {"k": k, "bis": time.time() + self.tage * 86400}
-            self._sitzungen_speichern()
-            return token, None
+                return {"fehler": "Kürzel, Passwort oder Code falsch.", "status": 401, "zaehlt": True}
+            elif zk.get("totp"):
+                t = secrets.token_urlsafe(24)
+                self.vorgaenge[t] = {"k": k, "art": "code", "bis": time.time() + 300, "ip": ip}
+                return {"schritt": "code", "vorgang": t}
+            else:
+                art, neu = "einrichten", None   # alter Zugang ohne zweiten Faktor: jetzt einrichten
+            geheimnis = "".join(secrets.choice(B32) for _ in range(32))
+            t = secrets.token_urlsafe(24)
+            self.vorgaenge[t] = {"k": k, "art": art, "neu": neu, "geheimnis": geheimnis, "bis": time.time() + 600, "ip": ip}
+            uri = f"otpauth://totp/{urllib.parse.quote(self.name)}:{urllib.parse.quote(k)}?secret={geheimnis}&issuer={urllib.parse.quote(self.name)}&algorithm=SHA1&digits=6&period=30"
+            return {"schritt": "einrichten", "vorgang": t, "geheimnis": geheimnis, "uri": uri}
 
-    def wer(self, token):
+    # ---- Anmeldung, Schritt 2: Code aus der Authenticator-App
+    def zweiter_faktor(self, t, code, ip):
+        with self.lock:
+            v = self.vorgaenge.get(t)
+            if not v or v["bis"] < time.time() or v["ip"] != ip:
+                return {"fehler": "Die Anmeldung ist abgelaufen. Bitte noch einmal mit dem Passwort beginnen.", "status": 401}
+            k = v["k"]
+            if v["art"] == "code":
+                zk = self.zugang(k)
+                if not zk or not zk.get("totp"):
+                    return {"fehler": "Zugang nicht gefunden", "status": 401}
+                s = totp_pruefen(self.tresor.auf(zk["totp"]), code, zk.get("letzter_schritt", 0))
+                if s is None:
+                    v["versuche"] = v.get("versuche", 0) + 1
+                    if v["versuche"] >= 3:
+                        self.vorgaenge.pop(t, None)
+                    return {"fehler": "Code falsch oder schon benutzt. Bitte den aktuellen Code aus der App eingeben.", "status": 401, "zaehlt": True, "k": k}
+                zk["letzter_schritt"] = s
+                self._speichern(k, zk)
+            else:
+                s = totp_pruefen(v["geheimnis"], code)
+                if s is None:
+                    return {"fehler": "Der Code passt nicht. Bitte prüfen, ob die Uhr des Handys stimmt, und den aktuellen Code eingeben.", "status": 401, "zaehlt": True, "k": k}
+                if v["art"] == "neu":
+                    if not self._einladung_ok_ohne_code(k):
+                        return {"fehler": "Einladung inzwischen ungültig", "status": 401}
+                    zk = dict(v["neu"], seit=datetime.datetime.now().isoformat(timespec="seconds"))
+                    self._einladung_verbrauchen(k)
+                    self.ereignisse.neu("zugang", f"Neuer Zugang für {k} mit zweitem Faktor eingerichtet", k, ip)
+                else:
+                    zk = self.zugang(k) or {}
+                    self.ereignisse.neu("zugang", f"Zweiter Faktor für {k} eingerichtet", k, ip)
+                zk["totp"] = self.tresor.zu(v["geheimnis"])
+                zk["letzter_schritt"] = s
+                self._speichern(k, zk)
+                log("Zugang bereit:", k)
+            self.vorgaenge.pop(t, None)
+            token = secrets.token_urlsafe(32)
+            self.sitzungen[hashlib.sha256(token.encode()).hexdigest()] = {"k": k, "bis": time.time() + self.stunden * 3600, "zuletzt": time.time()}
+            self._sitzungen_speichern()
+            return {"token": token, "k": k}
+
+    def _einladung_ok_ohne_code(self, k):
+        r = self.b.lesen(f"{self.EINLADUNGEN}/{k}.json")
+        try:
+            e = json.loads(r[0]) if r else None
+        except Exception:
+            return False
+        return bool(e) and not e.get("benutzt") and e.get("bis", 0) >= jetzt_ms()
+
+    def wer(self, token, aktiv=True):
         if not token:
             return None
         s = self.sitzungen.get(hashlib.sha256(token.encode()).hexdigest())
-        if not s or s["bis"] < time.time():
+        jetzt = time.time()
+        if not s or s["bis"] < jetzt or jetzt - s.get("zuletzt", jetzt) > self.leerlauf * 60:
             return None
         zeit, z = self.cache.get(s["k"], (0, None))
-        if time.time() - zeit > 60:
+        if jetzt - zeit > 60:
             z = self.zugang(s["k"], frisch=False)
-        return s["k"] if z else None
+        if not z:
+            return None
+        if aktiv:
+            s["zuletzt"] = jetzt
+            self._sitzungen_speichern(sofort=False)
+        return s["k"]
 
     def abmelden(self, token):
         with self.lock:
             self.sitzungen.pop(hashlib.sha256(token.encode()).hexdigest(), None)
             self._sitzungen_speichern()
 
-    def passwort_aendern(self, k, alt, neu):
+    def passwort_aendern(self, k, alt, neu, code):
         with self.lock:
             z = self.zugang(k)
             if not z or not pw_ok(z, alt):
                 return "Bisheriges Passwort falsch."
-            if len(neu) < 8:
-                return "Das neue Passwort muss mindestens 8 Zeichen haben."
+            s = totp_pruefen(self.tresor.auf(z["totp"]), code, z.get("letzter_schritt", 0)) if z.get("totp") else None
+            if s is None:
+                return "Code aus der Authenticator-App fehlt oder ist falsch."
+            if len(neu) < 10:
+                return "Das neue Passwort muss mindestens 10 Zeichen haben."
             z["salt"], z["hash"] = pw_hash(neu)
+            z["letzter_schritt"] = s
             self._speichern(k, z)
+            self.ereignisse.neu("passwort", f"Passwort von {k} geändert", k)
             return None
 
-    def zuruecksetzen(self, k):
+    def zuruecksetzen(self, k, von="Kommandozeile"):
         with self.lock:
             if not self.zugang(k):
                 return False
             # Löschen ist über WebDAV nicht vorgesehen: der Zugang wird als gelöscht markiert.
-            self._speichern(k, {"geloescht": datetime.datetime.now().isoformat(timespec="seconds")})
+            self._speichern(k, {"geloescht": datetime.datetime.now().isoformat(timespec="seconds"), "von": von})
             self.sitzungen = {t: v for t, v in self.sitzungen.items() if v["k"] != k}
             self._sitzungen_speichern()
+            self.ereignisse.neu("zugang", f"Zugang von {k} zurückgesetzt durch {von}", k)
             return True
 
 
@@ -695,6 +1215,72 @@ def zip_heute(spiegel, zip_ordner, tage):
     return ziel
 
 
+# ---------------------------------------------------------------- Löschlauf nach Fristen (§ 16 SchulDatenV Berlin)
+def eintrag_abgelaufen(feld, v, key, regeln):
+    kb = frist_datum(regeln["klassenbuchJahre"])
+    if feld == "docs":
+        return (v.get("date") or key[:10]) < kb
+    if feld == "over":
+        return (v.get("docKey") or "")[:10] < kb
+    if feld == "sick":  # Krankmeldungen sind Begründungen für Fehlzeiten
+        return (v.get("to") or v.get("from") or "") < frist_datum(regeln["begruendungenJahre"])
+    if feld == "res":
+        return (v.get("date") or "9999") < kb
+    return False
+
+
+def loeschlauf(bestand, rollen, ereignisse, zip_ordner):
+    r = rollen.regeln()
+    n = 0
+    jetzt = time.time()
+    for z in zip_ordner.glob("klassenbuch-*.zip"):
+        if z.stat().st_mtime < jetzt - r["sicherungTage"] * 86400:
+            z.unlink()
+            n += 1
+    for f in (BASIS / "protokoll").glob("vermittler-*.log"):
+        if f.stat().st_mtime < jetzt - r["protokollTage"] * 86400:
+            f.unlink()
+            n += 1
+    grenze = (datetime.date.today() - datetime.timedelta(days=r["sicherungTage"])).isoformat()
+    for e in bestand.liste("klassenbuch/sicherung") or []:
+        m = re.search(r"-(\d{4}-\d{2}-\d{2})\.json$", e["name"])
+        if e["kind"] == "file" and m and m.group(1) < grenze:
+            try:
+                bestand.loeschen(f"klassenbuch/sicherung/{e['name']}")
+                n += 1
+            except Exception as ex:
+                log("Löschen nicht möglich (nächster Versuch morgen):", e["name"], ex)
+    # Dateien von Personen, die nicht mehr speichern (z. B. Schule verlassen): abgelaufene Einträge entfernen.
+    # Wer noch aktiv ist, löscht selbst (die App räumt die eigene Datei bei jedem Speichern auf).
+    for e in bestand.liste("klassenbuch") or []:
+        if e["kind"] != "file" or not e["name"].endswith(".json") or e["name"] == "rollen.json":
+            continue
+        rel = f"klassenbuch/{e['name']}"
+        d = bestand.lesen(rel)
+        try:
+            obj = json.loads(d[0])
+        except Exception:
+            continue
+        if (obj.get("savedAt") or 0) > jetzt_ms() - 60 * 86400000:
+            continue
+        geaendert = False
+        for feld in ("docs", "over", "sick", "res"):
+            alt = obj.get(feld) or {}
+            neu = {k: v for k, v in alt.items() if not eintrag_abgelaufen(feld, v, k, r)}
+            if len(neu) != len(alt):
+                obj[feld], geaendert = neu, True
+        if obj.get("grades") or obj.get("grants"):
+            obj["grades"], obj["grants"], geaendert = {}, {}, True
+        if geaendert:
+            obj.pop("sig", None)
+            obj["bereinigt"] = {"am": jetzt_ms(), "durch": "Vermittler"}
+            bestand.schreiben(rel, json.dumps(obj, ensure_ascii=False).encode())
+            n += 1
+    if n:
+        ereignisse.neu("loeschen", f"Löschlauf nach Fristen: {n} Dateien gelöscht oder bereinigt")
+    return n
+
+
 # ---------------------------------------------------------------- HTTP
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
@@ -753,14 +1339,35 @@ def handler_fuer(app):
             return urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
 
         def ist_admin(self, k):
-            r = app["bestand"].lesen("klassenbuch/rollen.json")
-            return k in app["admins"] or (r is not None and k in admins_der_rollenliste(r[0]))
+            return k in app["admins"] or app["rollen"].hat(k, "admin")
+
+        def ip(self):
+            return self.client_address[0]
+
+        def netz_ok(self):
+            """Nur Geräte aus den erlaubten Netzen (Standard: Schulnetz, keine Internet-Adressen)."""
+            try:
+                a = ipaddress.ip_address(self.ip())
+                if a.version == 6 and a.ipv4_mapped:
+                    a = a.ipv4_mapped
+            except ValueError:
+                return False
+            if any(a in n for n in app["netze"]):
+                return True
+            if not getattr(self, "_netz_gemeldet", False):
+                app["ereignisse"].neu("netz", f"Zugriff von nicht erlaubter Adresse {a} abgewiesen", None, str(a))
+            self.fehler(403, "Zugriff nur aus dem Schulnetz")
+            return False
+
+        def sitzung_cookie(self, token):
+            return f"kb_sitzung={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={app['konten'].stunden * 3600}" + ("; Secure" if app["https"] else "")
 
         def info(self, k=None):
             w = app["wartung"]
             kommend = [p for p in w.plaene() if not p.get("erledigt") and not p.get("abgesagt") and p["zeit"] > jetzt_ms() - 15 * 60000]
             return {"server": app["name"], "rolle": w.rolle, "andere": app["andere"], "ruhezeit": app["ruhe"].info(),
-                    "wartung": sorted(kommend, key=lambda p: p["zeit"])}
+                    "wartung": sorted(kommend, key=lambda p: p["zeit"]), "regeln": app["rollen"].regeln(),
+                    "leerlauf": app["konten"].leerlauf, "admin": bool(k and self.ist_admin(k))}
 
         def ruhe_sperre(self):
             if app["ruhe"].aktiv():
@@ -774,6 +1381,8 @@ def handler_fuer(app):
             self.do_GET()
 
         def do_GET(self):
+            if not self.netz_ok():
+                return
             pfad = urllib.parse.urlparse(self.path).path
             if pfad in ("/", "/index.html", "/unterricht.html"):
                 datei = app["app_datei"]
@@ -783,13 +1392,16 @@ def handler_fuer(app):
             if pfad == "/api/lebt":  # für die Startseite, ohne Anmeldung
                 ok = not app["ruhe"].aktiv()
                 return self.antwort(200 if ok else 503, {"ok": ok, "rolle": app["wartung"].rolle}, kopf={"Access-Control-Allow-Origin": "*"})
-            k = self.nutzer()
+            # /api/ich zählt nicht als Aktivität (die App fragt regelmäßig nach), sonst würde nie automatisch abgemeldet
+            k = app["konten"].wer(self.token(), aktiv=pfad != "/api/ich")
             if pfad == "/api/ich":
-                return self.antwort(200, dict(self.info(), kuerzel=k)) if k else self.antwort(401, dict(self.info(), fehler="nicht angemeldet"))
+                return self.antwort(200, dict(self.info(k), kuerzel=k)) if k else self.antwort(401, dict(self.info(), fehler="nicht angemeldet"))
             if not k:
                 return self.fehler(401, "nicht angemeldet")
             if pfad == "/api/wartung":
-                return self.antwort(200, dict(self.info(), pcs=app["wartung"].status_beider(), darf=self.ist_admin(k), abstand=ABSTAND_MIN))
+                admin = self.ist_admin(k)
+                return self.antwort(200, dict(self.info(k), pcs=app["wartung"].status_beider(), darf=admin, abstand=ABSTAND_MIN,
+                                              ereignisse=app["ereignisse"].aktuelle() if admin else []))
             if self.ruhe_sperre():
                 return
             if pfad in ("/api/liste", "/api/datei"):
@@ -798,13 +1410,13 @@ def handler_fuer(app):
                 except ValueError as e:
                     return self.fehler(400, str(e))
                 try:
-                    return self.liste(rel) if pfad == "/api/liste" else self.datei(rel)
+                    return self.liste(rel, k) if pfad == "/api/liste" else self.datei(rel, k)
                 except Exception as e:
                     log("Fehler beim Lesen", rel, e)
                     return self.fehler(500, "Lesefehler: " + str(e))
             self.fehler(404, "nicht gefunden")
 
-        def liste(self, rel):
+        def liste(self, rel, k):
             if rel not in ERLAUBTE_ORDNER:
                 return self.fehler(404, "nicht gefunden")
             b = app["bestand"]
@@ -820,22 +1432,37 @@ def handler_fuer(app):
                 eintraege = list(namen.values())
             else:
                 eintraege = [e for e in eintraege if (e["kind"] == "file" and e["name"].endswith(".json")) or (e["kind"] == "directory" and f"{rel}/{e['name']}" in ERLAUBTE_ORDNER)]
+            if rel == "klassenbuch/sicherung":  # Tagessicherungen: nur die eigenen
+                eigen = datei_von(k)[:-5] + "-"
+                eintraege = [e for e in eintraege if e["name"].startswith(eigen)]
             self.antwort(200, eintraege)
 
-        def datei(self, rel):
+        def datei(self, rel, k):
             ordner, _, name = rel.rpartition("/")
             if ordner not in ERLAUBTE_ORDNER or not name.endswith(".json"):
                 return self.fehler(404, "nicht gefunden")
+            eigen = datei_von(k)
+            if ordner == "klassenbuch/sicherung" and not name.startswith(eigen[:-5] + "-"):
+                return self.fehler(403, "Nur die eigenen Sicherungen")
             b = app["bestand"]
             r = b.plan_lesen(name) if ordner == "" and PLAN_DATEI.match(name) else None
             if r is None:
                 r = b.lesen(rel)
             if r is None:
                 return self.fehler(404, "nicht gefunden")
-            self.antwort(200, r[0], kopf={"X-Mtime": str(r[1])})
+            daten = r[0]
+            if ordner == "klassenbuch" and name not in (eigen, "rollen.json"):
+                try:
+                    daten = app["zugriff"].filtern(k, daten)  # nur Einträge der eigenen Schüler:innen (§ 8 Abs. 7)
+                except Exception as e:
+                    log("Datei nicht filterbar, wird nicht ausgeliefert:", rel, e)
+                    return self.fehler(500, "Datei nicht lesbar")
+            self.antwort(200, daten, kopf={"X-Mtime": str(r[1])})
 
         # ---- POST
         def do_POST(self):
+            if not self.netz_ok():
+                return
             pfad = urllib.parse.urlparse(self.path).path
             if not self.gleicher_ursprung():
                 return self.fehler(403, "fremde Seite")
@@ -844,22 +1471,32 @@ def handler_fuer(app):
             except Exception:
                 return self.fehler(400, "ungültige Anfrage")
             konten = app["konten"]
-            if pfad == "/api/anmelden":
+            if pfad in ("/api/anmelden", "/api/anmelden/code"):
                 if self.ruhe_sperre():
                     return
-                k = str(d.get("kuerzel", "")).strip().upper()
-                schl = f"{k}|{self.client_address[0]}"
-                if not KUERZEL.match(k):
-                    return self.fehler(400, "Kürzel ungültig")
-                if konten.gesperrt(schl):
-                    return self.fehler(429, "Zu viele Fehlversuche. Bitte eine Minute warten.")
-                token, msg = konten.anmelden(k, str(d.get("passwort", "")), str(d.get("code", "")).strip(), app["einladung"])
-                if not token:
-                    konten.fehler(schl)
-                    log("Anmeldung abgelehnt:", k, self.client_address[0])
-                    return self.fehler(401, msg)
-                ck = f"kb_sitzung={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={konten.tage * 86400}" + ("; Secure" if app["https"] else "")
-                return self.antwort(200, {"kuerzel": k}, kopf={"Set-Cookie": ck})
+                ip = self.ip()
+                if pfad == "/api/anmelden":
+                    k = str(d.get("kuerzel", "")).strip().upper()
+                    if not KUERZEL.match(k):
+                        return self.fehler(400, "Kürzel ungültig")
+                    if konten.gesperrt(f"k:{k}", f"ip:{ip}"):
+                        return self.fehler(429, "Zu viele Fehlversuche. Bitte später noch einmal versuchen.")
+                    r = konten.anmelden(k, str(d.get("passwort", "")), str(d.get("code", "")).strip(), ip)
+                else:
+                    if konten.gesperrt(f"ip:{ip}"):
+                        return self.fehler(429, "Zu viele Fehlversuche. Bitte später noch einmal versuchen.")
+                    r = konten.zweiter_faktor(str(d.get("vorgang", "")), str(d.get("code", "")), ip)
+                    k = r.get("k", "")
+                    if k and konten.gesperrt(f"k:{k}"):
+                        return self.fehler(429, "Zu viele Fehlversuche. Bitte später noch einmal versuchen.")
+                if "fehler" in r:
+                    if r.get("zaehlt"):
+                        konten.fehler(k, ip, r["fehler"])
+                    return self.fehler(r["status"], r["fehler"])
+                if "token" in r:
+                    konten.erfolg(r["k"], ip)
+                    return self.antwort(200, {"kuerzel": r["k"]}, kopf={"Set-Cookie": self.sitzung_cookie(r["token"])})
+                return self.antwort(200, r)
             if pfad == "/api/abmelden":
                 t = self.token()
                 if t:
@@ -868,6 +1505,19 @@ def handler_fuer(app):
             k = self.nutzer()
             if not k:
                 return self.fehler(401, "nicht angemeldet")
+            if pfad in ("/api/einladung", "/api/zuruecksetzen"):
+                if not self.ist_admin(k):
+                    return self.fehler(403, "Nur die Administration")
+                ziel = str(d.get("kuerzel", "")).strip().upper()
+                if not KUERZEL.match(ziel):
+                    return self.fehler(400, "Kürzel ungültig")
+                if pfad == "/api/einladung":
+                    if konten.zugang(ziel):
+                        return self.fehler(409, f"{ziel} hat schon einen Zugang. Erst zurücksetzen, dann neu einladen.")
+                    return self.antwort(200, {"kuerzel": ziel, "code": konten.einladung_erstellen(ziel, k), "gueltig_tage": 7})
+                if ziel == k:
+                    return self.fehler(400, "Den eigenen Zugang setzt eine andere Person der Administration zurück.")
+                return self.antwort(200, {"ok": konten.zuruecksetzen(ziel, k)})
             if pfad in ("/api/wartung", "/api/wartung/absagen"):
                 if not self.ist_admin(k):
                     return self.fehler(403, "Nur die Administration plant Neustarts")
@@ -885,7 +1535,7 @@ def handler_fuer(app):
             if self.ruhe_sperre():
                 return
             if pfad == "/api/passwort":
-                msg = konten.passwort_aendern(k, str(d.get("alt", "")), str(d.get("neu", "")))
+                msg = konten.passwort_aendern(k, str(d.get("alt", "")), str(d.get("neu", "")), str(d.get("code", "")))
                 return self.fehler(400, msg) if msg else self.antwort(200, {"ok": True})
             if pfad == "/api/ordner":
                 try:
@@ -901,6 +1551,8 @@ def handler_fuer(app):
 
         # ---- PUT: Dateien schreiben (nur die eigenen)
         def do_PUT(self):
+            if not self.netz_ok():
+                return
             pfad = urllib.parse.urlparse(self.path).path
             if pfad != "/api/datei":
                 return self.fehler(404, "nicht gefunden")
@@ -924,16 +1576,25 @@ def handler_fuer(app):
                 if ordner == "klassenbuch" and name == eigen:
                     if obj.get("owner") != k:
                         return self.fehler(403, "Die Datei gehört nicht zu Ihrem Kürzel")
+                    if "gefiltert" in obj or "bereinigt" in obj:
+                        return self.fehler(400, "Ungültige Felder in der Datei")
+                    if any((obj.get(f) or {}) for f in ("grades", "grants")):
+                        return self.fehler(400, "Zwischennoten werden nur auf dem Dienstgerät gespeichert (§ 10 Abs. 4 SchulDatenV). Bitte die App neu laden.")
                 elif ordner == "klassenbuch/schluessel" and name == eigen:
                     if obj.get("owner") != k:
                         return self.fehler(403, "Der Schlüssel gehört nicht zu Ihrem Kürzel")
                 elif ordner == "klassenbuch/sicherung" and name.startswith(eigen[:-5] + "-") and re.match(r".*-\d{4}-\d{2}-\d{2}\.json$", name):
                     if b.lesen(rel) is not None:
                         return self.fehler(409, "Die Tagessicherung gibt es schon")
+                    if any((obj.get(f) or {}) for f in ("grades", "grants")):
+                        obj = {x: y for x, y in obj.items() if x not in ("grades", "grants", "sig")}
+                        daten = json.dumps(obj, ensure_ascii=False).encode()
                 elif ordner == "klassenbuch" and name == "rollen.json":
-                    alt = b.lesen(rel)
-                    if alt is not None and k not in admins_der_rollenliste(alt[0]):
-                        return self.fehler(403, "Nur die Administration darf die Rollenliste ändern")
+                    neu, msg = app["rollen"].pruefen(daten, merken=False)
+                    if msg or neu.get("by") != k:
+                        app["ereignisse"].neu("rollen", f"Rollenliste von {k} abgelehnt: {msg or 'falscher Absender'}", k, self.ip())
+                        return self.fehler(403, "Nur die Administration darf die Rollenliste ändern" + (f" ({msg})" if msg else ""))
+                    app["ereignisse"].neu("rollen", f"Rollenliste geändert von {k}", k, self.ip())
                 else:
                     log("Schreiben abgelehnt:", k, rel)
                     return self.fehler(403, "Sie dürfen nur Ihre eigene Datei schreiben")
@@ -941,7 +1602,8 @@ def handler_fuer(app):
             self.antwort(200, {"ok": True, "mtime": jetzt_ms(), "iserv": rel not in b.ausstehend})
 
         def do_DELETE(self):
-            self.fehler(405, "Löschen ist nicht vorgesehen")
+            if self.netz_ok():
+                self.fehler(405, "Löschen ist nicht vorgesehen")
 
     return H
 
@@ -988,6 +1650,71 @@ def zertifikat_erzeugen(crt, key, extra):
     Path(crt).write_bytes(cert.public_bytes(serialization.Encoding.PEM))
     print(f"Zertifikat erzeugt: {crt}\nGültig für: {', '.join(sorted(set(namen)) + sorted(set(ips)))}")
     print("Damit die Browser keine Warnung zeigen: dieses Zertifikat auf den Schulgeräten als vertrauenswürdige Stammzertifizierungsstelle verteilen.")
+
+
+def _crypto():
+    try:
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.serialization import pkcs12
+        from cryptography.x509.oid import NameOID, ExtendedKeyUsageOID
+        return x509, hashes, serialization, ec, pkcs12, NameOID, ExtendedKeyUsageOID
+    except ImportError:
+        sys.exit("Dafür wird das Paket cryptography gebraucht:  python -m pip install cryptography")
+
+
+def geraete_ca_erzeugen(crt):
+    """Zertifizierungsstelle für Dienstgeräte. Der Schlüssel gehört auf einen USB-Stick im Tresor, nicht auf den Server."""
+    x509, hashes, serialization, ec, _, NameOID, _ = _crypto()
+    key = crt.with_suffix(".key")
+    if crt.exists():
+        sys.exit(f"{crt.name} gibt es schon. Eine neue Stelle macht alle Gerätezertifikate ungültig: alte Datei erst bewusst umbenennen.")
+    k = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Klassenbuch Dienstgeräte"), x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Schule")])
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(k.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(jetzt - datetime.timedelta(days=1))
+            .not_valid_after(jetzt + datetime.timedelta(days=3650))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+            .add_extension(x509.KeyUsage(digital_signature=False, content_commitment=False, key_encipherment=False, data_encipherment=False,
+                                         key_agreement=False, key_cert_sign=True, crl_sign=True, encipher_only=False, decipher_only=False), critical=True)
+            .sign(k, hashes.SHA256()))
+    pw = secrets.token_urlsafe(18)
+    key.write_bytes(k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.BestAvailableEncryption(pw.encode())))
+    crt.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    print(f"Gerätestelle erzeugt: {crt.name} (öffentlich, bleibt auf beiden Server-PCs)\n"
+          f"Schlüssel: {key.name}, Passwort: {pw}\n"
+          "Schlüssel und Passwort getrennt aufbewahren (z. B. USB-Stick im Tresor) und vom Server-PC löschen,\n"
+          "sobald die Gerätezertifikate erstellt sind. Die Datei geraete-ca.crt auf den Reserve-PC kopieren.")
+
+
+def geraet_zertifikat(crt, name):
+    x509, hashes, serialization, ec, pkcs12, NameOID, EKU = _crypto()
+    key = crt.with_suffix(".key")
+    if not crt.exists() or not key.exists():
+        sys.exit(f"{crt.name} und {key.name} werden gebraucht (erst  --geraete-ca).")
+    import getpass
+    ca_pw = os.environ.get("GERAETE_CA_PASSWORT") or getpass.getpass("Passwort des Schlüssels der Gerätestelle: ")
+    ca_key = serialization.load_pem_private_key(key.read_bytes(), ca_pw.encode())
+    ca = x509.load_pem_x509_certificate(crt.read_bytes())
+    k = ec.generate_private_key(ec.SECP256R1())
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])).issuer_name(ca.subject)
+            .public_key(k.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(jetzt - datetime.timedelta(days=1)).not_valid_after(jetzt + datetime.timedelta(days=730))
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+            .add_extension(x509.ExtendedKeyUsage([EKU.CLIENT_AUTH]), critical=False)
+            .sign(ca_key, hashes.SHA256()))
+    pw = secrets.token_urlsafe(9)
+    ordner = BASIS / "geraete"
+    ordner.mkdir(exist_ok=True)
+    ziel = ordner / (re.sub(r"[^\w.-]", "_", name) + ".p12")
+    ziel.write_bytes(pkcs12.serialize_key_and_certificates(name.encode(), k, cert, [ca], serialization.BestAvailableEncryption(pw.encode())))
+    with open(ordner / "ausgegeben.csv", "a", encoding="utf-8") as f:
+        f.write(f"{datetime.date.today()};{name};{cert.serial_number:x};{(jetzt + datetime.timedelta(days=730)).date()}\n")
+    print(f"Gerätezertifikat: {ziel}\nPasswort zum Importieren: {pw}\n"
+          "Auf dem Dienstgerät importieren (Windows: Doppelklick, Speicherort 'Aktueller Benutzer'), danach die .p12-Datei hier löschen.")
 
 
 STARTSEITE = """<!DOCTYPE html>
@@ -1041,6 +1768,15 @@ def main():
         return zertifikat_erzeugen(crt, key, [e for e in extra if e])
     if "--startseite" in args:
         return startseite(c)
+    if "--schluessel" in args:
+        return print("geheimschluessel = " + secrets.token_urlsafe(48))
+    if "--geraete-ca" in args:
+        return geraete_ca_erzeugen(BASIS / s.get("geraete_ca", "geraete-ca.crt"))
+    if "--geraet" in args:
+        i = args.index("--geraet")
+        if i + 1 >= len(args):
+            sys.exit("Bitte einen Namen angeben, z. B.  --geraet Laptop-MUE")
+        return geraet_zertifikat(BASIS / s.get("geraete_ca", "geraete-ca.crt"), args[i + 1])
     if "--wecken" in args:
         mac = n.get(f"{andere_rolle}_mac", "")
         print("Weckruf gesendet." if wecken(mac, n.get("broadcast", "255.255.255.255")) else f"Bitte {andere_rolle}_mac im Abschnitt [netz] eintragen.")
@@ -1051,6 +1787,16 @@ def main():
     plan = speicher_aus(c, "planung")
     if "--pruefen" in args:
         fehler = 0
+        try:
+            Tresor(s.get("geheimschluessel", ""))
+            print("geheimschluessel: OK")
+        except ValueError:
+            fehler += 1
+            print("geheimschluessel: FEHLT (erzeugen mit --schluessel, auf beiden PCs derselbe)")
+        if ja(s.get("https", "ja")):
+            for d, hilfe in ((crt, "--zertifikat"), (BASIS / s.get("geraete_ca", "geraete-ca.crt"), "--geraete-ca")):
+                print(f"{d.name}: " + ("OK" if d.exists() else f"FEHLT (erzeugen mit {hilfe})"))
+                fehler += 0 if d.exists() else 1
         for titel, sp in (("Datenordner", entfernt), ("Planungsordner", plan)):
             if sp is None:
                 print(f"{titel}: nicht eingerichtet")
@@ -1072,7 +1818,16 @@ def main():
     sich = c["sicherung"] if c.has_section("sicherung") else {}
     spiegel = BASIS / sich.get("spiegel", "spiegel")
     bestand = Bestand(entfernt, spiegel, plan)
-    konten = Konten(bestand, int(s.get("angemeldet_bleiben_tage", "30")))
+    try:
+        tresor = Tresor(s.get("geheimschluessel", ""))
+    except ValueError:
+        sys.exit("In vermittler.ini fehlt im Abschnitt [server] der geheimschluessel (auf beiden PCs derselbe).\n"
+                 "Einen erzeugen:  python klassenbuch_vermittler.py --schluessel")
+    rollen = Rollen(bestand)
+    ereignisse = Ereignisse(rollen.regeln()["protokollTage"])
+    zugriff = Zugriff(bestand, rollen)
+    leerlauf = min(60, max(5, int(s.get("leerlauf_minuten", "30"))))
+    konten = Konten(bestand, tresor, ereignisse, s.get("name", "Klassenbuch"), min(12, max(1, int(s.get("sitzung_stunden", "10")))), leerlauf)
     windows = platform.system() == "Windows"
     neustart = s.get("neustart_befehl", 'shutdown /r /t 120 /c "Klassenbuch: geplanter Neustart"' if windows else "sudo -n /usr/bin/systemctl reboot")
     aus = s.get("herunterfahren_befehl", 'shutdown /s /t 120 /c "Klassenbuch: Ruhezeit"' if windows else "sudo -n /usr/bin/systemctl poweroff")
@@ -1080,27 +1835,50 @@ def main():
     ruhe = Ruhezeit(s.get("ruhezeit", ""))
     ruhe_aus = ja(s.get("ruhezeit_herunterfahren", "nein"))
 
-    if "--zuruecksetzen" in args or "--liste" in args:
+    if "--zuruecksetzen" in args or "--liste" in args or "--einladung" in args or "--loeschlauf" in args:
         try:
             bestand.abgleichen()
         except Exception as e:
             print("Hinweis: IServ nicht erreichbar, nutze die lokale Kopie:", e)
         if "--liste" in args:
             for k, z in sorted(konten.zugaenge().items()):
-                print(f"{k:8} seit {z.get('seit', '?')}")
+                print(f"{k:8} seit {z.get('seit', '?')}" + ("" if z.get("totp") else "  (zweiter Faktor noch nicht eingerichtet)"))
             return
+        if "--loeschlauf" in args:
+            return print(f"Löschlauf: {loeschlauf(bestand, rollen, ereignisse, BASIS / sich.get('zip_ordner', 'sicherungen'))} Dateien gelöscht oder bereinigt.")
+        if "--einladung" in args:
+            i = args.index("--einladung")
+            k = args[i + 1].upper() if i + 1 < len(args) else ""
+            if not KUERZEL.match(k):
+                sys.exit("Bitte ein Kürzel angeben, z. B.  --einladung MÜL")
+            if konten.zugang(k):
+                sys.exit(f"{k} hat schon einen Zugang. Erst  --zuruecksetzen {k}")
+            code = konten.einladung_erstellen(k, "Kommandozeile")
+            return print(f"Einladungscode für {k} (7 Tage gültig, nur einmal benutzbar):\n\n    {code}\n\n"
+                         "Persönlich übergeben. Bei der ersten Anmeldung braucht die Person außerdem eine Authenticator-App.")
         k = args[args.index("--zuruecksetzen") + 1].upper()
         if not konten.zuruecksetzen(k):
             sys.exit(f"{k} hat noch keinen Zugang.")
-        return print(f"Zugang von {k} gelöscht. {k} meldet sich mit dem Einladungscode neu an.")
+        return print(f"Zugang von {k} gelöscht. Neuen Einladungscode erzeugen:  python klassenbuch_vermittler.py --einladung {k}")
 
     https = ja(s.get("https", "ja"))
+    adresse = s.get("adresse", "0.0.0.0").strip()
+    if not https and adresse not in ("127.0.0.1", "localhost", "::1"):
+        sys.exit("Ohne HTTPS darf der Vermittler nur auf diesem PC selbst erreichbar sein (adresse = 127.0.0.1). Für das Schulnetz https = ja.")
+    try:
+        netze = [ipaddress.ip_network(x.strip(), strict=False) for x in s.get("erlaubte_netze", NETZE_STANDARD).split(",") if x.strip()]
+    except ValueError as e:
+        sys.exit(f"erlaubte_netze ungültig: {e}")
+    oeffentlich = [str(x) for x in netze if not (x.is_private or x.is_loopback or x.is_link_local)]
+    if oeffentlich:
+        sys.exit(f"erlaubte_netze enthält Internet-Adressen ({', '.join(oeffentlich)}). Zugriff von außen nur über ein VPN mit Schuladressen.")
+    if s.get("einladungscode", "").strip():
+        log("Hinweis: einladungscode in vermittler.ini wird nicht mehr benutzt. Persönliche Codes:  --einladung KÜRZEL")
     app = {"konten": konten, "bestand": bestand, "wartung": wartung, "https": https, "laut": "--laut" in args, "ruhe": ruhe,
-           "einladung": s.get("einladungscode", "").strip(), "name": s.get("name", "Klassenbuch"), "andere": n.get(andere_rolle, "").strip(),
+           "name": s.get("name", "Klassenbuch"), "andere": n.get(andere_rolle, "").strip(), "rollen": rollen, "zugriff": zugriff,
+           "ereignisse": ereignisse, "netze": netze,
            "admins": {a.strip().upper() for a in s.get("admins", "").split(",") if a.strip()},
            "app_datei": (lambda a: a if a.is_absolute() else HIER / a)(Path(s.get("app", "unterricht.html")))}
-    if not app["einladung"]:
-        log("Hinweis: kein Einladungscode gesetzt, neue Personen können sich nicht registrieren.")
     # Beim Hochfahren ist das Netz oft noch nicht bereit: bis zu 30 Sekunden lang alle 5 Sekunden versuchen.
     # Der Server startet trotzdem sofort mit der lokalen Kopie, der Abgleich läuft dann im Hintergrund weiter.
     start_ok = False
@@ -1124,18 +1902,24 @@ def main():
             log("Weckruf nicht möglich:", e)
 
     port = int(s.get("port", "8443"))
-    srv = Server((s.get("adresse", "0.0.0.0"), port), handler_fuer(app))
+    srv = Server((adresse, port), handler_fuer(app))
     if https:
         if not crt.exists():
             sys.exit(f"HTTPS ist eingeschaltet, aber {crt.name} fehlt. Erst  python klassenbuch_vermittler.py --zertifikat  ausführen.")
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(crt, key)
+        # Nur Dienstgeräte (§ 8 Abs. 5): jedes Gerät braucht ein Gerätezertifikat der Schule
+        ca = BASIS / s.get("geraete_ca", "geraete-ca.crt")
+        if not ca.exists():
+            sys.exit(f"{ca.name} fehlt. Zugriff ist nur mit Dienstgeräten erlaubt: erst  --geraete-ca  ausführen, dann je Gerät  --geraet NAME.")
+        ctx.verify_mode = ssl.CERT_REQUIRED
+        ctx.load_verify_locations(cafile=str(ca))
         srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
 
     takt = max(15, int(s.get("abgleich_sekunden", "120")))
     zip_ordner = BASIS / sich.get("zip_ordner", "sicherungen")
-    zip_tage = int(sich.get("tage", "90"))
+    zip_tage = min(int(sich.get("tage", "30")), rollen.regeln()["sicherungTage"])
 
     def abschluss(grund):
         """Letzter Abgleich und Status, bevor der PC aus- oder neu startet."""
@@ -1150,7 +1934,7 @@ def main():
             pass
 
     def hintergrund():
-        zuletzt, ruhe_erledigt = 0, ruhe.aktiv()
+        zuletzt, ruhe_erledigt, geloescht_am = 0, ruhe.aktiv(), None
         while True:
             try:
                 if time.time() - zuletzt >= takt:
@@ -1165,6 +1949,12 @@ def main():
             except Exception as e:
                 log("Abgleich fehlgeschlagen:", e)
                 zuletzt = time.time() - takt + 30  # nach 30 Sekunden erneut versuchen
+            if geloescht_am != datetime.date.today() and not bestand.fehler:
+                try:
+                    loeschlauf(bestand, rollen, ereignisse, zip_ordner)
+                    geloescht_am = datetime.date.today()
+                except Exception as e:
+                    log("Löschlauf:", e)
             try:
                 p = wartung.faellig()
                 if p:

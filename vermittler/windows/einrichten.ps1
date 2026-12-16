@@ -47,6 +47,16 @@ $ver = & $py -c "import sys; print('%d.%d' % sys.version_info[:2])"
 Write-Host "Gefunden: $py (Python $ver)"
 if ([version]$ver -lt [version]"3.9") { throw "Python $ver ist zu alt, mindestens 3.9 wird gebraucht." }
 
+Schritt "Festplattenverschlüsselung prüfen (BitLocker)"
+# Auf dem PC liegt eine Kopie des Klassenbuchs mit Krankmeldungen (Gesundheitsdaten): ohne verschlüsselte Platte keine Einrichtung.
+$laufwerk = (Split-Path -Qualifier $Ordner)
+$bl = $null
+try { $bl = Get-BitLockerVolume -MountPoint $laufwerk -ErrorAction Stop } catch { }
+if (-not $bl -or $bl.ProtectionStatus -ne "On") {
+  throw "BitLocker ist auf $laufwerk nicht eingeschaltet. Bitte zuerst die Festplatte verschlüsseln (Systemsteuerung > BitLocker) und dann erneut starten."
+}
+Write-Host "BitLocker auf $laufwerk ist eingeschaltet."
+
 Schritt "Einstellungen prüfen"
 if (-not (Test-Path $Ini)) { throw "vermittler.ini fehlt. Bitte vermittler-vorlage.ini kopieren, in vermittler.ini umbenennen und ausfüllen." }
 & $py $Skript --pruefen
@@ -55,9 +65,13 @@ $port = 8443
 $m = Select-String -Path $Ini -Pattern '^\s*port\s*=\s*(\d+)' | Select-Object -First 1
 if ($m) { $port = [int]$m.Matches[0].Groups[1].Value }
 
-Schritt "vermittler.ini schützen (nur Administratoren und SYSTEM)"
-& icacls $Ini /inheritance:r /grant:r "*S-1-5-32-544:(F)" "*S-1-5-18:(F)" | Out-Null
+Schritt "Ordner schützen (nur Administratoren und SYSTEM)"
+# Spiegel, Sicherungen, Protokolle, Zertifikatsschlüssel und vermittler.ini: kein Zugriff für normale Benutzer
+& icacls $Ordner /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)(F)" "*S-1-5-18:(OI)(CI)(F)" /T /Q | Out-Null
 Write-Host "erledigt"
+if (Test-Path (Join-Path $Ordner "geraete-ca.key")) {
+  Write-Host "ACHTUNG: geraete-ca.key liegt noch auf diesem PC. Nach dem Ausstellen der Gerätezertifikate auf einen Stick im Tresor verschieben." -ForegroundColor Yellow
+}
 
 Schritt "Aufgabe '$Name' anlegen"
 $aktion = New-ScheduledTaskAction -Execute $py -Argument "`"$Skript`"" -WorkingDirectory $Ordner
@@ -75,7 +89,11 @@ Write-Host "Aufgabe angelegt (Start 30 Sekunden nach dem Hochfahren, Prüfung al
 
 Schritt "Firewall: Port $port freigeben"
 Get-NetFirewallRule -DisplayName $Name -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-New-NetFirewallRule -DisplayName $Name -Direction Inbound -Protocol TCP -LocalPort $port -Action Allow -Profile Domain,Private | Out-Null
+$netze = @("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+$m2 = Select-String -Path $Ini -Pattern '^\s*erlaubte_netze\s*=\s*(.+)$' | Select-Object -First 1
+if ($m2) { $netze = @($m2.Matches[0].Groups[1].Value.Split(",") | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notlike "127.*" -and $_ -notlike "::1*" }) }
+New-NetFirewallRule -DisplayName $Name -Direction Inbound -Protocol TCP -LocalPort $port -Action Allow -Profile Domain,Private -RemoteAddress $netze | Out-Null
+Write-Host "Nur aus: $($netze -join ', ')"
 Write-Host "erledigt"
 
 Schritt "Windows-Schnellstart ausschalten"

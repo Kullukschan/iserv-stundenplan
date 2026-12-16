@@ -134,15 +134,16 @@ Erste Zeile = Spaltennamen, bei CSV Trennzeichen Semikolon oder Komma.
 - **Klassenleitung** (Reiter „Klassenleitung“): Fehlzeiten der eigenen Klassen ändern und entschuldigen, einzeln oder für einen ganzen Tag; die Änderung hat Vorrang vor dem Eintrag der Fachlehrkraft und ist dort mit 🔒 markiert. **Schulleitung** und **Admin** dürfen das für alle Klassen.
 - **Vertretung und Entfall durch die Vertretungsplanung:** Die Vertretungsplanung liegt in der Stundenplanung (siehe unten). Deren Export `vertretung-JJJJ-MM-TT.json` im gemeinsamen Ordner wird beim Abgleich übernommen (oder unter Daten → „Vertretungsplan einlesen“). Die vertretende Lehrkraft sieht die Stunde in „Mein Plan“ (blau gestrichelt, „Vertretung für …“) und dokumentiert sie dort; Entfall erscheint bei allen als durchgestrichene Stunde und zählt in keiner Statistik.
 - **Krankmeldungen** (Verwaltung, Klassenleitung, Schulleitung): Kind und Zeitraum eintragen; in den Stunden erscheint 🤒 und das Kind ist schon als entschuldigt fehlend vorgemerkt.
-- **Noten:** In jeder Stunde unter „Bewertung“ (Note wählen, über Namen wischen) oder im Reiter **Noten** (Übersicht mit Durchschnitt je Art und Gewichtung, CSV, PDF). Noten sind verschlüsselt und nur für die Lehrkraft und die Admins lesbar; andere Lehrkräfte, Klassenleitung und Schulleitung sehen sie nicht.
+- **Noten:** In jeder Stunde unter „Bewertung“ (Note wählen, über Namen wischen) oder im Reiter **Noten** (Übersicht mit Durchschnitt je Art und Gewichtung, CSV, PDF). Noten sind verschlüsselt und liegen **nur auf dem Dienstgerät** (§ 10 Abs. 4 SchulDatenV Berlin), nie im gemeinsamen Ordner und nicht in Sicherungen. Andere Lehrkräfte, Klassenleitung, Schulleitung und Admins sehen sie nicht. Bitte regelmäßig unter **Daten → Sicherung als Datei** sichern (die Noten bleiben darin verschlüsselt) und die Datei auf dem Dienstgerät behalten.
 - **Noten nur bei Anwesenheit:** Wer die ganze Stunde gefehlt hat, kann für diese Stunde keine Note bekommen. Einzige Ausnahme ist unentschuldigtes Fehlen: dafür gibt es das eigene Symbol **⊘ 6** (bei Punkten ⊘ 0), das wie eine 6 zählt. Wird das Fehlen später entschuldigt (z. B. durch die Klassenleitung), zählt ⊘ nicht mehr und ist in der Übersicht durchgestrichen. Wird ein Kind nachträglich als fehlend eingetragen, zeigt die Zusammenfassung seine Note als „wird entfernt“.
 - **Entfall:** In jeder Stunde gibt es den Knopf „🚫 Stunde entfällt“. Grund wählen (Klassenunterricht, Planänderung, Lehrkraft abwesend, Sonstiges) und frei begründen; bei „Sonstiges“ ist die Begründung Pflicht. Die Stunde ist damit dokumentiert, die Anwesenheit muss nicht erfasst werden und zählt in keiner Statistik. Im Plan ist die Karte durchgestrichen mit 🚫.
 - **Sozialform und Leistungsnachweis:** Unter dem Thema lassen sich Sozialformen (Einzel-, Partner-, Gruppenarbeit, Unterrichtsgespräch, Lehrervortrag, Stationenlernen, Präsentation) und ein Leistungsnachweis (Klassenarbeit, Test, Lernkontrolle) antippen.
 - **Reihenübersicht:** Unter Auswertung → „📘 Reihenübersicht“ einen Kurs (oder „Klasse · Fach (alle Kurse)“) und den Zeitraum der Reihe wählen. Das PDF zeigt auf höchstens zwei Seiten jede Stunde mit Thema, Sozialform, Hausaufgaben, Klassenarbeit/Test, Entfall und wer gefehlt hat, dazu die Verteilung der Sozialformen und die Fehlstunden je Kind.
 - **Wer ist mündlich dran?** Der Knopf 🎲 in der Bewertung schlägt 5 anwesende Kinder für eine mündliche Note vor. Kinder mit wenigen oder lange zurückliegenden mündlichen Noten kommen deutlich häufiger dran, der Rest ist Zufall. Auf jeder Kachel steht, wie viele mündliche Noten das Kind im Kurs schon hat.
 - **Arbeitsblatt-Ergebnisse:** Im Reiter Noten „Arbeitsblatt-Ergebnisse importieren“ und alle Ergebnis-PDFs auf einmal auswählen. Name und richtig/falsch/offen werden ausgelesen, die Note nach einem einstellbaren Prozentschlüssel vorgeschlagen; alles lässt sich vor dem Eintragen ändern.
-- **Freigeben und übergeben** (nur Admin): Notenbuch einer Lehrkraft für eine andere Person laufend lesbar machen oder die Noten einzelner Schüler:innen als Kopie übergeben (Klassen- oder Lehrkraftwechsel); die Empfängerin kann sie in einen eigenen Kurs übernehmen. Freigaben lassen sich zurücknehmen; wer eine laufende Freigabe einmal geöffnet hat, kann aber gesehene Noten nicht „vergessen“.
-- **Passwort vergessen:** neuen Schlüssel anlegen; sobald der Admin ihn bestätigt, werden die bisherigen Noten über den Admin-Schlüssel wiederhergestellt.
+- **Weitergeben:** Eine digitale Freigabe von Zwischennoten über den Ordner gibt es nicht mehr (§ 10 Abs. 4). Bei Lehrkraft- oder Klassenwechsel auf dem Dienstweg übergeben, z. B. als ausgedruckte Notenübersicht.
+- **Passwort des Schlüssels vergessen:** Die Noten sind dann nicht mehr lesbar, auch nicht für die Administration, weil sie nirgends sonst liegen. Das Passwort deshalb sicher aufbewahren.
+- **Löschfristen:** Die App entfernt automatisch Einträge, die älter als 2 Jahre nach Schuljahresende sind, Krankmeldungen nach Ende des folgenden Schuljahres und Zwischennoten nach Ende des folgenden Schuljahres (§ 16 SchulDatenV Berlin).
 
 **Grenzen:** Die Verschlüsselung schützt das Lesen der Noten wirksam. Löschen oder Überschreiben von Dateien im IServ-Dateimodul kann die App nicht verhindern; dafür gibt es die täglichen Kopien in `klassenbuch/sicherung` und die Sicherung per E-Mail (Ordner `sicherung`). Die erste Rollenliste wird auf jedem Gerät beim ersten Abgleich als vertrauenswürdig gemerkt; deshalb den Admin-Fingerabdruck einmal vergleichen.
 
@@ -167,12 +168,15 @@ Abwesenheiten und Gründe bleiben nur in diesem Browser; sie stehen weder in der
 Statt dass jede Lehrkraft den IServ-Ordner selbst verbindet, kann ein Schul-PC das Klassenbuch bereitstellen
 (Ordner `vermittler/`, Anleitung für die IT in `vermittler/README.md`):
 
-- Die Lehrkräfte öffnen `Klassenbuch-oeffnen.html` und melden sich mit Kürzel und eigenem Passwort an
-  (beim ersten Mal mit dem Einladungscode der Schule). Den IServ-Ordner sehen sie nie.
+- Die Lehrkräfte öffnen `Klassenbuch-oeffnen.html` auf ihrem Dienstgerät (Gerätezertifikat der Schule) und melden sich
+  mit Kürzel, Passwort und Code aus einer Authenticator-App an (beim ersten Mal mit einem persönlichen Einladungscode).
+  Den IServ-Ordner sehen sie nie.
+- Jede Lehrkraft sieht nur Einträge ihrer Kurse, ihrer Klassen (Klassenleitung) und ihrer Vertretungsstunden.
+- Zwischennoten bleiben auf dem Dienstgerät, Löschfristen werden automatisch angewandt (Berliner Schuldatenverordnung).
 - Nur der Vermittler kennt das IServ-Dienstkonto und setzt die Regeln durch: jede Person schreibt nur ihre eigene Datei.
 - Ein Reserve-PC hält immer eine Kopie; die Startseite nimmt automatisch den erreichbaren PC.
 - Start beim Hochfahren **ohne Anmeldung** (Windows-Aufgabe als SYSTEM über `windows\Vermittler-einrichten.bat`,
   unter Linux als systemd-Dienst). Einschalten per BIOS-Zeitschaltung oder Wake-on-LAN, Ausschalten durch IServ.
 - Ruhezeit (Standard 22–5 Uhr), in der App geplante Neustarts für Updates, tägliche ZIP-Sicherungen.
 
-Test: `node tests/vermittler-test.js` (braucht `pip install wsgidav cheroot`).
+Tests: `node tests/vermittler-test.js` und `python3 tests/vermittler-geraete-test.py` (brauchen `pip install wsgidav cheroot cryptography`).
