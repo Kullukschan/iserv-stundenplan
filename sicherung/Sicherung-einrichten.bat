@@ -6,6 +6,7 @@ if not exist sicherung.ini (
   echo Bitte zuerst sicherung.ini ausfuellen. Sie wird jetzt geoeffnet.
   notepad sicherung.ini
 )
+python -m pip install --quiet pyzipper
 echo Testmail wird gesendet ...
 python klassenbuch_sicherung.py --test || (echo Testmail fehlgeschlagen. Bitte Einstellungen pruefen. & pause & exit /b 1)
 schtasks /Create /SC DAILY /TN "Klassenbuch-Sicherung" /TR "\"%~dp0Sicherung-starten.bat\"" /ST 17:30 /F

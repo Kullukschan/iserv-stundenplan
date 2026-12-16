@@ -1,6 +1,6 @@
 # Tägliche Sicherung des Klassenbuchs per E-Mail
 
-Schützt vor versehentlichem Löschen im IServ-Ordner: Ein Schul-PC schickt jeden Tag um 17:30 Uhr eine ZIP-Datei mit dem gesamten Klassenbuch (Einträge, Rollen, Schlüssel, verschlüsselte Noten, neueste Plandatei) per E-Mail, aber nur, wenn sich seit der letzten Sicherung etwas geändert hat.
+Schützt vor versehentlichem Löschen im IServ-Ordner: Ein Schul-PC schickt jeden Tag um 17:30 Uhr eine **AES-256-verschlüsselte** ZIP-Datei mit dem Klassenbuch (Einträge, Krankmeldungen, Rollen, Schlüssel, neueste Plandatei; ohne Zwischennoten, die bleiben auf den Dienstgeräten) per E-Mail, aber nur, wenn sich seit der letzten Sicherung etwas geändert hat.
 
 ## Einrichten (einmal, auf einem Windows-PC mit Python)
 
@@ -12,6 +12,8 @@ Für den automatischen Start muss das Mail-Passwort in `sicherung.ini` stehen (o
 
 ## Wiederherstellen
 
-Die ZIP-Datei aus der neuesten Mail entpacken und den Inhalt in den Klassenbuch-Ordner kopieren. Noten bleiben verschlüsselt; lesbar sind sie wie vorher mit den persönlichen Schlüsseln bzw. dem Admin-Schlüssel.
+Die ZIP-Datei aus der neuesten Mail mit 7-Zip und dem ZIP-Passwort entpacken (oder `python klassenbuch_sicherung.py --entpacken DATEI.zip ZIEL`) und den Inhalt in den Klassenbuch-Ordner kopieren.
+
+**Verschlüsselung (Pflicht):** In `sicherung.ini` unter `[sicherung]` ein `zip_passwort` mit mindestens 20 Zeichen eintragen und den Empfängern persönlich oder auf Papier geben, nie per Mail. Ohne Passwort wird nichts verschickt, weil Krankmeldungen Gesundheitsdaten sind (§ 18 Abs. 4 SchulDatenV Berlin). Einmalig `python -m pip install pyzipper`. Im Postfach eine Regel einrichten, die Sicherungsmails nach 30 Tagen löscht.
 
 `python klassenbuch_sicherung.py --trocken` schreibt ZIP und Mail nur als Dateien (zum Ausprobieren), `--immer` sendet auch ohne Änderung.
